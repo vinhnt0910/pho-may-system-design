@@ -1,6 +1,6 @@
 {
 const $ = id => document.getElementById(id), KEY = 'pho-may-v1';
-let save = {quiz: {}, qz: {}, lens: 0}; try { save = {...save, ...JSON.parse(localStorage.getItem(KEY))}; } catch {}
+let save = {quiz: {}, qz: {}, notes: {}, lens: 0}; try { save = {...save, ...JSON.parse(localStorage.getItem(KEY))}; } catch {}
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
 const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 lens = save.lens ? 1 : 0;
@@ -37,7 +37,7 @@ ${stool(34, 414, '#d3261f')}${stool(150, 424, '#d3261f')}${stool(274, 416, '#1d4
 const slug = i => '#chuong-' + (i + 1);
 function menu() {
   const li = CHAPTERS.map((c, i) => `<li><a href="${slug(i)}"><b>${i + 1}</b><h3>${c.title}</h3><span>${c.tech}</span><i>${seen(i) ? (Object.keys(answers(i)).length ? `Đã đọc, quiz đúng ${right(i)}/${QUIZ[i].length}` : 'Đã đọc, chưa làm quiz') : c.hook}</i></a></li>`);
-  $('menu').innerHTML = li.slice(0, 9).join(''); $('menu2').innerHTML = li.slice(9).join('');
+  $('menu').innerHTML = li.slice(0, 9).join(''); $('menu2').innerHTML = li.slice(9, 15).join(''); $('menu3').innerHTML = li.slice(15).join('');
   const next = CHAPTERS.findIndex((_, i) => !seen(i)), n = next < 0 ? 0 : next;
   $('start').href = slug(n); $('start').textContent = next < 0 ? 'Đọc lại từ đầu' : n ? `Đọc tiếp chương ${n + 1}` : 'Đọc từ chương 1';
 }
@@ -49,6 +49,11 @@ function map() {
     [755,-30,150,['Hẹn giờ nửa đêm','Scheduler'],10],[0,60,134,['Nhật ký thay đổi','Transaction log'],0],[180,60,130,['Đợi tin muộn','Watermark'],11],[370,60,130,['Cái cân','Quality gate'],13],[560,60,130,['Kho hộp','Data lake'],12],[760,60,140,['Sổ chị Thu','Warehouse'],9],
     [0,200,120,['Sổ công thức','Tài liệu'],0],[180,200,130,['Cắt sổ','Chunking'],14],[370,200,130,['Hai người tìm','Hybrid search'],15],[560,200,130,['Trợ lý','LLM trả lời'],0]],
    [[830,20,830,60,'ghi mỗi đêm',782,44],[134,85,180,85,'CDC',156,78],[310,85,370,85],[500,85,560,85,'đạt',530,78],[690,85,760,85],[120,225,180,225],[310,225,370,225,'index',340,218],[500,225,560,225,'top-k',530,218]]);
+}
+function map3() {
+  diagram('map3', '-4 -4 912 188', 'Rate limiter đứng trước hệ thống, trace đi xuyên qua, quorum chọn leader', [
+    [0,20,120,['Khách','Client'],0],[190,20,140,['Lọ xu','Rate limiter'],17],[410,20,160,['Quán (phần 1)','Hệ thống phần 1'],0],[660,20,170,['Sổ gốc, sổ chép','Leader + replica'],6],[410,130,160,['Phiếu theo bát','Trace và SLO'],18],[660,130,170,['Bầu người giữ sổ','Quorum'],16]],
+   [[120,45,190,45],[330,45,410,45,'còn xu',370,38],[570,45,660,45,'đọc/ghi',614,38],[490,70,490,130,'ghi giờ từng chặng',498,104,1],[745,130,745,70,'chọn leader',753,104,1]]);
 }
 function diagram(id, vb, label, box, ar) {
   $(id).innerHTML = `<svg viewBox="${vb}" role="img" aria-label="${label}"><defs><marker id="ah-${id}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0l8 4-8 4z" fill="var(--ink)"/></marker></defs>
@@ -83,6 +88,7 @@ function quiz() {
     return `<fieldset class="quiz"><legend>${q}</legend>${order(cur, j).map(k => `<button data-q="${j}" data-a="${k}" ${d ? 'disabled' : ''} class="${d ? k === 0 ? 'yes' : k === x ? 'no' : '' : ''}">${esc(a[k])}</button>`).join('')}<div aria-live="polite" tabindex="-1" id="why-${j}">${d ? `<p><b>${x === 0 ? 'Đúng.' : 'Chưa đúng.'}</b> ${esc(e)}</p>` : ''}</div></fieldset>`; }).join('')
     + (n === QUIZ[cur].length ? `<p><b>Đúng ${right(cur)}/${n} câu.</b></p>` : '') + (n ? '<button class="btn alt" id="again">Làm lại</button>' : '');
 }
+const steps = D => `<section class="band" style="padding-top:0"><div class="in"><h2>Tự thiết kế trước, xem gợi ý sau</h2><p style="margin:10px 0 0;max-width:66ch">Viết câu trả lời của bạn rồi mới mở gợi ý. Ghi chú lưu trong trình duyệt này.</p><ol class="steps">${D.map((d, j) => `<li><h3>${d.t}</h3><label for="note-${j}">${d.ask}</label><textarea id="note-${j}" data-note="${j}">${esc(save.notes[j] || '')}</textarea><details><summary>Gợi ý</summary><ul>${d.hints.map(h => `<li>${h}</li>`).join('')}</ul></details><details><summary>Một lời giải</summary><p>${d.sample}</p></details></li>`).join('')}</ol></div></section>`;
 function chapter(i) {
   const c = CHAPTERS[i], S = SIMS[i]; cur = i; st = {};
   S.ctl.forEach(x => { if ('v' in x) st[x.k] = x.v; }); S.init(st);
@@ -91,14 +97,15 @@ function chapter(i) {
   $('chapter').innerHTML = `
 <section class="band" id="top"><div class="in"><div><h1 tabindex="-1">${c.title}</h1><p><b>${c.tech}.</b> ${c.hook}</p></div><div class="n" aria-hidden="true">${i + 1}</div></div></section>
 <section class="band"><article class="story">${c.story}</article></section>
-<section class="band simband"><div class="in"><h2>${c.simTitle}</h2><div class="sim"><div class="ctl" id="ctl"></div><div class="stage" id="stage"></div></div></div></section>
+${c.design ? steps(c.design) : ''}<section class="band simband"><div class="in"><h2>${c.simTitle}</h2><div class="sim"><div class="ctl" id="ctl"></div><div class="stage" id="stage"></div></div></div></section>
 <section class="band"><div class="in two"><div><h2>Từ quán phở ra hệ thống</h2><table><thead><tr><th>Quán phở</th><th>Hệ thống</th></tr></thead><tbody>${c.map.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</tbody></table></div><div><h2>Điều cần nhớ khi thiết kế</h2><ul class="pts">${c.points.map(p => `<li>${p}</li>`).join('')}</ul></div></div></section>
 <section class="band" style="padding-top:0"><div class="in"><h2>Viết ra code</h2><div class="code"><span class="fn">${c.file}</span><button class="cp" id="copy">Copy</button><pre tabindex="0"><code style="overflow-wrap:normal">${esc(c.code)}</code></pre></div></div></section>
 <section class="band simband"><div class="in"><h2 style="margin-bottom:18px">Thử ba tình huống</h2><div id="quiz" style="max-width:760px"></div></div></section>
-<section class="band"><nav class="in nav" aria-label="Chuyển chương">${i ? `<a class="btn alt" href="${slug(i - 1)}">Chương ${i}: ${CHAPTERS[i - 1].title}</a>` : '<a class="btn alt" href="#muc-luc">Về thực đơn</a>'}${i < CHAPTERS.length - 1 ? `<a class="btn" href="${slug(i + 1)}">Chương ${i + 2}: ${CHAPTERS[i + 1].title}</a>` : '<a class="btn" href="#muc-luc">Về thực đơn</a>'}</nav></section>`;
+<section class="band"><div class="in"><h2>Đọc thêm</h2><ul class="read">${READING[i].map(([u, t, w]) => `<li><a href="${u}">${esc(t)}</a><span>${w}</span></li>`).join('')}</ul></div></section>
+<section class="band" style="padding-top:0"><nav class="in nav" aria-label="Chuyển chương">${i ? `<a class="btn alt" href="${slug(i - 1)}">Chương ${i}: ${CHAPTERS[i - 1].title}</a>` : '<a class="btn alt" href="#muc-luc">Về thực đơn</a>'}${i < CHAPTERS.length - 1 ? `<a class="btn" href="${slug(i + 1)}">Chương ${i + 2}: ${CHAPTERS[i + 1].title}</a>` : '<a class="btn" href="#muc-luc">Về thực đơn</a>'}</nav></section>`;
   controls(); draw(); quiz(); loop();
 }
-$('chapter').addEventListener('input', e => { const k = e.target.id.slice(2), c = SIMS[cur].ctl.find(x => x.k === k); if (!c) return; st[k] = +e.target.value; $('o-' + k).textContent = show(c); changed(); });
+$('chapter').addEventListener('input', e => { if (e.target.dataset.note) { save.notes[e.target.dataset.note] = e.target.value; return keep(); } const k = e.target.id.slice(2), c = SIMS[cur].ctl.find(x => x.k === k); if (!c) return; st[k] = +e.target.value; $('o-' + k).textContent = show(c); changed(); });
 $('chapter').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset, S = SIMS[cur];
   if (d.k) { const c = S.ctl.find(x => x.k === d.k); st[d.k] = c.t === 'tog' ? d.i === '1' : c.o[d.i][0]; changed(`[data-k="${d.k}"][data-i="${d.i}"]`); }
@@ -110,7 +117,7 @@ $('chapter').addEventListener('click', e => {
 });
 
 /* ---------- Góc nhìn và điều hướng ---------- */
-function setLens(v) { lens = save.lens = v; keep(); [0, 1].forEach(i => $('lens' + i).setAttribute('aria-pressed', i === v)); map(); if (cur >= 0) { controls(); draw(); } }
+function setLens(v) { lens = save.lens = v; keep(); [0, 1].forEach(i => $('lens' + i).setAttribute('aria-pressed', i === v)); map(); map3(); if (cur >= 0) { controls(); draw(); } }
 [0, 1].forEach(i => $('lens' + i).onclick = () => setLens(i));
 function route(first) {
   const m = /^#chuong-(\d+)$/.exec(location.hash), i = m ? m[1] - 1 : -1, on = !!CHAPTERS[i];

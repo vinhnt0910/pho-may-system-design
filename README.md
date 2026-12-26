@@ -2,12 +2,13 @@
 
 Web tĩnh, không cần build. Mở `index.html` trực tiếp, hoặc `python3 -m http.server`.
 
-- `js/chapters.js` (chương 1–9), `js/chapters-2.js` (10–15): truyện, bảng đối chiếu, trade-off, code
+- `js/chapters.js` (chương 1–9), `js/chapters-2.js` (10–15), `js/chapters-3.js` (16–19): truyện, bảng đối chiếu, trade-off, code
+- `js/reading.js`: nguồn đọc thêm của từng chương
 - `js/quiz.js`: ba câu mỗi chương, đáp án đúng viết đầu tiên, web tự trộn vị trí
-- `js/sims.js`, `js/sims-2.js`: mô phỏng của từng chương, cùng thứ tự với các chương
+- `js/sims.js`, `js/sims-2.js`, `js/sims-3.js`: mô phỏng của từng chương, cùng thứ tự với các chương
 - `js/app.js`: tranh trang chủ, điều hướng, quiz, vòng lặp mô phỏng
 
-Thêm chương: thêm một object vào `CHAPTERS` và một object vào `SIMS`, ba câu vào `QUIZ`.
+Thêm chương: thêm một object vào `CHAPTERS` và một object vào `SIMS`, ba câu vào `QUIZ`, nguồn đọc vào `READING`.
 
 ## Đưa lên GitHub Pages
 

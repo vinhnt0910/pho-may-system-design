@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="vi"><head><meta charset="utf-8">
 <title>Phở Mây system design</title>
-<meta name="claude:search" content="Truyện học system design bằng tiếng Việt: một quán phở Hà Nội đông dần lên qua mười lăm chương, từ load balancer, cache, queue, sharding, circuit breaker đến data pipeline, watermark, Parquet, chunking và RAG. Người đọc chỉnh mô phỏng tương tác, đổi góc nhìn quán phở hoặc hệ thống, xem code và làm quiz. Giao diện tường vàng, ghế nhựa xanh đỏ. Interactive system design course, story-based tutorial.">
+<meta name="claude:search" content="Truyện học system design bằng tiếng Việt: một quán phở Hà Nội đông dần lên qua mười chín chương: load balancer, cache, queue, sharding, circuit breaker, data pipeline, RAG, failover, rate limiting, observability và một bài tự thiết kế. Người đọc chỉnh mô phỏng tương tác, đổi góc nhìn quán phở hoặc hệ thống, xem code và làm quiz. Giao diện tường vàng, ghế nhựa xanh đỏ. Interactive system design course, story-based tutorial.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Học system design và data engineering qua mười lăm chương truyện về một quán phở Hà Nội, có mô phỏng tương tác và code.">
-<meta property="og:title" content="Phở Mây system design"><meta property="og:description" content="Học system design và data engineering qua mười lăm chương truyện về một quán phở Hà Nội, có mô phỏng tương tác và code.">
+<meta name="description" content="Học system design và data engineering qua mười chín chương truyện về một quán phở Hà Nội, có mô phỏng tương tác và code.">
+<meta property="og:title" content="Phở Mây system design"><meta property="og:description" content="Học system design và data engineering qua mười chín chương truyện về một quán phở Hà Nội, có mô phỏng tương tác và code.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23d3261f'/%3E%3Cpath d='M4 14h24q-1 13-8 13h-8Q5 27 4 14z' fill='%23fff'/%3E%3Cpath d='M12 10q-3-3 0-6M20 10q-3-3 0-6' stroke='%23fff' stroke-width='2.5' fill='none'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,600;0,700;1,400&family=Paytone+One&display=swap">
 <style>
@@ -91,18 +91,22 @@ table{width:100%;border-collapse:collapse;margin-top:12px;font-size:16px}td,th{p
 .quiz button{display:block;width:100%;text-align:left;min-height:48px;padding:10px 14px;margin-bottom:8px;border:2px solid var(--line);border-radius:10px;background:var(--bg);font-size:16px;line-height:1.45}
 .quiz button:hover:enabled{border-color:var(--blue)}.quiz button:disabled{cursor:default}
 .quiz .yes{border-color:var(--blue);background:var(--blue);color:var(--onfill)}.quiz .no{border-color:var(--red);color:var(--red)}
+.steps{list-style:none;padding:0;margin:26px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:34px 40px}
+.steps textarea{width:100%;min-height:112px;margin:10px 0;padding:12px;border:2px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:16px/1.5 "Be Vietnam Pro",sans-serif;resize:vertical}
+.steps label{display:block;font-weight:600}.steps details{border-top:1px solid var(--line);font-size:16px}.steps summary{cursor:pointer;min-height:44px;padding:9px 0;font-weight:600;color:var(--blue)}.steps ul{margin:0 0 12px;padding-left:1.1em}
+.read{list-style:none;padding:0;margin:20px 0 0;max-width:860px}.read li{padding:14px 0;border-top:1px solid var(--line)}.read a{font-weight:700}.read span{display:block;font-size:15px;color:var(--soft)}
 .nav{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 footer{font-size:14px;color:var(--soft)}
-@media(max-width:900px){.sim{grid-template-columns:minmax(0,1fr)}.menu{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:20px}#hero .txt .in{grid-template-columns:minmax(0,1fr)}.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){.sim{grid-template-columns:minmax(0,1fr)}.menu{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:20px}#hero .txt .in{grid-template-columns:minmax(0,1fr)}.two,.steps{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:560px){.menu{grid-template-columns:minmax(0,1fr)}#bar a{font-size:16px}#bar .seg button{padding:4px 9px;font-size:14px}.row{grid-template-columns:92px minmax(0,1fr)}.seq li{width:92%}}
 </style></head><body>
 <header id="bar"><a href="#muc-luc">Phở Mây</a><div class="seg" role="group" aria-label="Góc nhìn"><button id="lens0">Quán phở</button><button id="lens1">Hệ thống</button></div></header>
 <main id="home">
-<section id="hero"><div class="txt"><div class="in"><h1>Quán phở nhỏ học cách phục vụ cả thành phố</h1><div><p>Học system design và data engineering qua mười lăm chương truyện. Mỗi lần quán của cô Mây vỡ trận là một lần Khoa, cháu cô, một backend dev, phải thiết kế lại cách quán vận hành.</p><div class="go"><a class="btn" id="start" href="#chuong-1">Đọc từ chương 1</a></div></div></div></div><div id="scene"></div></section>
-<section class="band" id="muc-luc"><div class="in"><h2>Phần 1: Quán chịu được đông khách</h2><ol class="menu" id="menu"></ol><h2 style="margin-top:56px">Phần 2: Quán biết trả lời bằng dữ liệu</h2><ol class="menu" id="menu2" start="10"></ol></div></section>
-<section class="band simband"><div class="in"><h2>Hệ thống sau khi đọc hết truyện</h2><p style="margin:10px 0 0;max-width:65ch">Mỗi khối ra đời vì một sự cố cụ thể. Chọn một khối để đọc chuyện đã xảy ra.</p><div class="map" id="map" tabindex="0" role="group" aria-label="Sơ đồ phần 1"></div><h3 style="margin-top:36px">Dòng dữ liệu phía sau</h3><div class="map" id="map2" tabindex="0" role="group" aria-label="Sơ đồ phần 2"></div></div></section>
+<section id="hero"><div class="txt"><div class="in"><h1>Quán phở nhỏ học cách phục vụ cả thành phố</h1><div><p>Học system design và data engineering qua mười chín chương truyện. Mỗi lần quán của cô Mây vỡ trận là một lần Khoa, cháu cô, một backend dev, phải thiết kế lại cách quán vận hành.</p><div class="go"><a class="btn" id="start" href="#chuong-1">Đọc từ chương 1</a></div></div></div></div><div id="scene"></div></section>
+<section class="band" id="muc-luc"><div class="in"><h2>Phần 1: Quán chịu được đông khách</h2><ol class="menu" id="menu"></ol><h2 style="margin-top:56px">Phần 2: Quán biết trả lời bằng dữ liệu</h2><ol class="menu" id="menu2" start="10"></ol><h2 style="margin-top:56px">Phần 3: Quán luôn mở cửa</h2><ol class="menu" id="menu3" start="16"></ol></div></section>
+<section class="band simband"><div class="in"><h2>Hệ thống sau khi đọc hết truyện</h2><p style="margin:10px 0 0;max-width:65ch">Mỗi khối ra đời vì một sự cố cụ thể. Chọn một khối để đọc chuyện đã xảy ra.</p><div class="map" id="map" tabindex="0" role="group" aria-label="Sơ đồ phần 1"></div><h3 style="margin-top:36px">Dòng dữ liệu phía sau</h3><div class="map" id="map2" tabindex="0" role="group" aria-label="Sơ đồ phần 2"></div><h3 style="margin-top:36px">Lớp bảo vệ xung quanh</h3><div class="map" id="map3" tabindex="0" role="group" aria-label="Sơ đồ phần 3"></div></div></section>
 </main>
 <main id="chapter" hidden></main>
 <footer class="band"><div class="in">Quán, nhân vật và số liệu đều hư cấu. Các mô phỏng được đơn giản hóa để thấy cơ chế, không dùng để tính capacity thật. Tiến độ lưu trong trình duyệt này.</div></footer>
-<script src="js/chapters.js"></script><script src="js/chapters-2.js"></script><script src="js/quiz.js"></script><script src="js/sims.js"></script><script src="js/sims-2.js"></script><script src="js/app.js"></script>
+<script src="js/chapters.js"></script><script src="js/chapters-2.js"></script><script src="js/chapters-3.js"></script><script src="js/quiz.js"></script><script src="js/reading.js"></script><script src="js/sims.js"></script><script src="js/sims-2.js"></script><script src="js/sims-3.js"></script><script src="js/app.js"></script>
 </body></html>

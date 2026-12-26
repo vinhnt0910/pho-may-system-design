@@ -2,10 +2,11 @@
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const read = f => fs.readFileSync(path.join(__dirname, 'js', f), 'utf8');
 new Function(read('app.js'));
-const {CHAPTERS, SIMS, QUIZ} = new Function(['chapters.js', 'chapters-2.js', 'quiz.js', 'sims.js', 'sims-2.js'].map(read).join('\n') + '\nreturn {CHAPTERS, SIMS, QUIZ};')();
+const {CHAPTERS, SIMS, QUIZ, READING} = new Function(['chapters.js', 'chapters-2.js', 'chapters-3.js', 'quiz.js', 'reading.js', 'sims.js', 'sims-2.js', 'sims-3.js'].map(read).join('\n') + '\nreturn {CHAPTERS, SIMS, QUIZ, READING};')();
 assert.equal(CHAPTERS.length, SIMS.length, 'Số chương và số mô phỏng phải bằng nhau');
 CHAPTERS.forEach((c, i) => {
   for (const k of ['title', 'tech', 'hook', 'story', 'simTitle', 'map', 'points', 'file', 'code']) assert(c[k]?.length, `Chương ${i + 1} thiếu ${k}`);
+  assert(READING[i]?.length >= 2 && READING[i].every(r => r.length === 3 && r[0].startsWith('https://')), `Chương ${i + 1} thiếu nguồn đọc`);
   assert.equal(QUIZ[i]?.length, 3, `Chương ${i + 1} cần 3 câu quiz`);
   const s = {}; SIMS[i].ctl.forEach(x => { if ('v' in x) s[x.k] = x.v; }); SIMS[i].init(s);
   for (let k = 0; SIMS[i].tick && k < 100; k++) SIMS[i].tick(s);

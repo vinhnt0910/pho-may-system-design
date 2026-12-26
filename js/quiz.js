@@ -75,5 +75,25 @@ const QUIZ = [
   ['Recall@5 là 95%, nhưng người dùng vẫn chê câu trả lời sai. Bước hợp lý tiếp theo?', ['Đo xem câu trả lời có bám chunk không', 'Tăng số chunk lấy ra lên 20 cho chắc', 'Đổi sang vector database nhanh hơn'], 'Retrieval đã lấy đúng trong 95% trường hợp, nên hãy đo riêng bước sinh câu trả lời. Cũng nên xem golden set có giống câu hỏi thật không.'],
   ['Bạn đặt ngưỡng 0,5 lên điểm RRF để từ chối câu lạc đề. Kết quả là gì?', ['Bot từ chối mọi câu hỏi', 'Bot từ chối đúng câu lạc đề', 'Bot trả lời mọi câu hỏi'], 'Với k = 60 và hai danh sách, điểm RRF cao nhất chỉ khoảng 2/61 ≈ 0,033. Nó chỉ nói về thứ hạng, không nói về mức liên quan.'],
   ['Khách tìm mã “P07”. BM25 xếp đúng hạng 1, còn cosine cao nhất chỉ 0,46. Nên quyết định trả lời dựa vào đâu?', ['Điểm reranker của từng chunk', 'Cosine phải vượt ngưỡng 0,5', 'Tổng điểm BM25 và điểm cosine'], 'Ngưỡng cosine sẽ vứt mất kết quả đúng mà BM25 tìm được. Reranker đọc cả câu hỏi lẫn chunk nên chấm được cả hai nguồn trên cùng một thang.']
+],
+[
+  ['Cụm 4 node cần đa số để ghi. Bao nhiêu node chết thì cụm ngừng ghi?', ['2 node', '1 node', '3 node'], 'Đa số của 4 là 3, nên mất 2 node là không đủ. Cụm 3 node cũng chỉ chịu được 1 node chết, vì vậy node thứ tư không giúp gì thêm.'],
+  ['Job giữ lock có hạn 15 giây, bị GC dừng 20 giây rồi tỉnh dậy và ghi tiếp. Cách nào chặn được chắc chắn?', ['Nơi lưu dữ liệu từ chối token cũ', 'Job kiểm tra lock trước khi ghi', 'Tăng hạn của lock lên 60 giây'], 'Job có thể dừng ngay sau bước kiểm tra. Tăng hạn chỉ làm chuyện này hiếm hơn. Chỉ nơi nhận dữ liệu mới biết đã có token mới hơn.'],
+  ['Timeout phát hiện leader chết giảm từ 30 giây xuống 1 giây. Rủi ro mới là gì?', ['Failover nhầm khi mạng chập chờn', 'Mất nhiều dữ liệu hơn mỗi lần', 'Không bầu được leader mới nữa'], 'Một lần GC dài hoặc nghẽn mạng ngắn cũng vượt quá 1 giây. Mỗi lần failover nhầm lại là một lần gián đoạn thật.']
+],
+[
+  ['Rate limit theo IP làm cả một công ty bị chặn dù ai cũng dùng bình thường. Nên sửa gì?', ['Đếm theo tài khoản đã đăng nhập', 'Đổi sang thuật toán token bucket', 'Gấp đôi giới hạn của mỗi địa chỉ'], 'Cả công ty đi ra chung một IP. Vấn đề nằm ở key, không ở thuật toán. Gấp đôi giới hạn thì công ty lớn hơn vẫn bị chặn.'],
+  ['Giới hạn 100 request mỗi phút kiểu fixed window. Trong 2 giây, một client có thể gửi lọt tối đa bao nhiêu?', ['200 request', '100 request', '120 request'], '100 request ở giây cuối của phút này, rồi 100 request ở giây đầu của phút sau. Sliding window hoặc token bucket tránh được chuyện đó.'],
+  ['Cả hệ thống quá tải 30% dù không ai vượt giới hạn riêng. Việc nào nên làm?', ['Bỏ bớt request ít quan trọng', 'Hạ giới hạn riêng của mọi người', 'Nhận hết rồi xếp vào hàng đợi'], 'Đó là load shedding: hi sinh gợi ý món để giữ thanh toán. Xếp hàng khi quá tải kéo dài chỉ khiến mọi người cùng timeout.']
+],
+[
+  ['Ba server có p99 lần lượt là 100, 120 và 800 ms. p99 của cả hệ thống là bao nhiêu?', ['Chưa đủ dữ liệu để tính', '340 ms, lấy trung bình', '800 ms, lấy giá trị lớn nhất'], 'Nó phụ thuộc vào phân phối và lượng traffic của từng server. Hãy gộp histogram của cả ba rồi mới tính p99.'],
+  ['SLO là 99,9% request thành công trong 30 ngày. Tỉ lệ lỗi hiện tại là 1%. Bao lâu thì hết error budget?', ['Khoảng 3 ngày', 'Khoảng 10 ngày', 'Khoảng 30 ngày'], 'Được phép lỗi 0,1%, đang lỗi 1%, tức burn rate là 10. 30 ngày / 10 = 3 ngày.'],
+  ['Bạn muốn biết khách nào gặp đơn chậm nhất. Nên ghi customer_id vào đâu?', ['Thuộc tính của span trong trace', 'Label của metric thời gian nấu', 'Tên của metric cho từng khách'], 'Mỗi giá trị label tạo một time series mới. Một triệu khách sẽ làm hệ thống metrics quá tải. Trace và log sinh ra để chứa loại giá trị này.']
+],
+[
+  ['Đề bài: “thiết kế hệ thống bán vé”. Việc đầu tiên nên làm là gì?', ['Hỏi rõ quy mô và ràng buộc', 'Vẽ load balancer và các service', 'Chọn database phù hợp nhất'], 'Bán 100 vé và bán 10 triệu vé là hai bài khác nhau. Chưa có con số và ràng buộc thì mọi hộp vẽ ra đều là đoán.'],
+  ['10.000 đơn, mỗi đơn 1 KB, tranh nhau một dòng tồn kho. Sharding bảng đơn hàng giúp được gì?', ['Gần như không giúp được gì', 'Giảm tranh chấp ở dòng tồn kho', 'Giảm dung lượng trên mỗi máy'], 'Nút thắt là khóa trên một dòng tồn kho, không phải bảng đơn. 10 MB thì cũng không có áp lực dung lượng. Hãy điều tiết lượt vào trước.'],
+  ['Chỗ hết hạn lúc 10:00, vé đã bán cho người khác. Lúc 10:03 cổng thanh toán báo khách cũ đã trả tiền. Làm gì?', ['Tự động hoàn tiền và báo khách', 'Cấp vé vì khách đã trả tiền rồi', 'Bỏ qua vì chỗ đó đã hết hạn'], 'Cấp vé thì bán quá số suất, bỏ qua thì giữ tiền mà không giao hàng. Trường hợp này chắc chắn xảy ra, nên phải thiết kế sẵn từ đầu.']
 ]
 ];
