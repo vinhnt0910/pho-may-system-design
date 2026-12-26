@@ -14,7 +14,7 @@ CHAPTERS.push(
 <p>Khoa ngừng tay. Em thực tập vừa tìm ra lỗi thứ hai.</p>`,
   simTitle: 'Chạy lại ngày hỏng và xem sổ còn đúng không',
   map: [['Hẹn giờ nửa đêm','Scheduler (Airflow, Prefect)'],['Trang mùng sáu','Partition theo ngày'],['Ghi thêm vào','Append'],['Xóa trang rồi viết lại','Overwrite partition / delete + insert'],['“Hôm qua” theo đồng hồ','datetime.now(), không tái lập được'],['Ngày ghi trên tờ lệnh','Logical date / data interval'],['Viết lại nhiều trang cũ','Backfill']],
-  points: ['<b>Mỗi task là một hàm của khoảng thời gian.</b> Cùng input và cùng ngày thì chạy bao nhiêu lần cũng ra cùng một partition. Đây là idempotency của chương 5, áp vào data.','<b>Không gọi now() trong task.</b> Lấy ngày từ scheduler. Nếu không, retry sau nửa đêm hoặc backfill sẽ lấy nhầm ngày.','<b>Xóa và ghi phải atomic.</b> Dùng một transaction, hoặc ghi ra bảng tạm rồi swap. Nếu không, người đọc sẽ thấy trang trắng.','<b>Airflow hay Prefect?</b> Airflow mạnh về lịch chạy và backfill, nhiều connector, nhưng nặng vận hành. Prefect gần Python thuần, hợp team nhỏ. Cron là đủ khi chỉ có vài job không phụ thuộc nhau.'],
+  points: ['<b>Mỗi task là một hàm của khoảng thời gian.</b> Cùng input và cùng ngày thì chạy bao nhiêu lần cũng ra cùng một partition. Đây là idempotency của chương 5, áp vào data.','<b>Không gọi now() trong task.</b> Lấy ngày từ scheduler. Nếu không, retry sau nửa đêm hoặc backfill sẽ lấy nhầm ngày.','<b>Job hẹn giờ không có nghĩa là dữ liệu đã đến.</b> Khai báo phụ thuộc: chờ CDC qua mốc cuối ngày, rồi mới tính. Quản lý thứ tự và phụ thuộc giữa các task chính là việc của orchestrator.','<b>Xóa và ghi phải atomic.</b> Dùng một transaction, hoặc ghi ra bảng tạm rồi swap. Nếu không, người đọc sẽ thấy trang trắng.','<b>Airflow hay Prefect?</b> Airflow mạnh về lịch chạy và backfill, nhiều connector, nhưng nặng vận hành. Prefect gần Python thuần, hợp team nhỏ. Cron là đủ khi chỉ có vài job không phụ thuộc nhau.'],
   file: 'dags/daily_revenue.py (Airflow 3)',
   code: `import pendulum
 from airflow.sdk import dag, task
@@ -31,29 +31,40 @@ TZ = "Asia/Ho_Chi_Minh"
     default_args={"retries": 3, "retry_delay": pendulum.duration(minutes=5)},
 )
 def daily_revenue():
-    @task
-    def build_day(data_interval_start=None):
+    # Đợi CDC đọc qua mốc cuối ngày. Dùng heartbeat, vì đêm vắng có thể không có đơn nào
+    @task.sensor(poke_interval=60, timeout=2 * 3600, mode="reschedule")
+    def cdc_caught_up(data_interval_end=None) -> bool:
         from warehouse import connect          # helper của bạn, trả về DB-API connection
+
+        with connect() as conn:
+            cur = conn.cursor()
+            cur.execute("SELECT MAX(source_ts) FROM ops.cdc_heartbeat")
+            latest = cur.fetchone()[0]         # TIMESTAMP có múi giờ
+        return latest is not None and latest >= data_interval_end
+
+    @task
+    def build_day(data_interval_start=None, data_interval_end=None):
+        from warehouse import connect
 
         day = data_interval_start.in_timezone(TZ).to_date_string()  # không dùng now()
         with connect() as conn:                # một transaction: lỗi thì rollback cả hai
             cur = conn.cursor()
             cur.execute("DELETE FROM mart.daily_revenue WHERE day = %s", (day,))
+            # Lọc theo khoảng [đầu ngày, đầu ngày sau) nên đúng cả khi ordered_at lưu UTC
             cur.execute(
                 """
                 INSERT INTO mart.daily_revenue (day, branch_id, revenue)
-                SELECT CAST(ordered_at AS DATE), branch_id, SUM(amount)
+                SELECT %s, branch_id, SUM(amount)
                 FROM   dw.orders
-                WHERE  CAST(ordered_at AS DATE) = %s AND NOT is_deleted
-                GROUP  BY 1, 2
+                WHERE  ordered_at >= %s AND ordered_at < %s AND NOT is_deleted
+                GROUP  BY branch_id
                 """,
-                (day,),
+                (day, data_interval_start, data_interval_end),
             )
 
-    build_day()
+    cdc_caught_up() >> build_day()
 
-daily_revenue()`,
-  quiz: [{q:'Công thức tính doanh thu vừa đổi, cần tính lại 90 ngày. Task đang dùng INSERT ... WHERE day = CURRENT_DATE - 1. Phải sửa gì trước khi backfill?',a:['Nhận ngày từ scheduler, và overwrite partition thay vì chỉ INSERT','Chỉ cần tăng số retry','TRUNCATE cả bảng rồi chạy task 90 lần'],c:0,e:'CURRENT_DATE khiến cả 90 lượt chạy đều tính cùng một ngày. INSERT thì cộng dồn lên dữ liệu cũ. TRUNCATE không sửa được lỗi ngày, lại làm dashboard trắng trong lúc chạy.'}]
+daily_revenue()`
 },
 {
   title: 'Shipper dưới tầng hầm', tech: 'Event time, watermark và dữ liệu đến muộn',
@@ -93,14 +104,30 @@ per_window = (
     .count()
 )
 
-(
-    per_window.writeStream
-    .outputMode("append")                                # chỉ phát ra khi cửa sổ đã chốt
-    .option("checkpointLocation", "s3://pho-may/checkpoints/deliveries")
-    .toTable("mart.deliveries_10m")
-    .awaitTermination()
-)`,
-  quiz: [{q:'99% event đến trong 2 phút, 1% đến muộn tới 6 giờ vì app offline. Dashboard cần cập nhật mỗi phút, kế toán cần số đúng tuyệt đối. Chọn gì?',a:['Watermark 6 giờ cho tất cả','Chuyển sang processing time cho đơn giản','Watermark vài phút cho dashboard, batch hằng ngày tính lại số chốt cho kế toán'],c:2,e:'Hai người dùng có hai yêu cầu khác nhau về độ đúng và độ nhanh. Ép chung một watermark thì một bên chịu thiệt. Watermark dài còn làm state phình to trong memory.'}]
+# Số tạm cho cô Mây: mỗi phút cập nhật các cửa sổ vừa thay đổi
+def upsert_live(batch, batch_id):
+    batch.createOrReplaceTempView("changes")
+    batch.sparkSession.sql("""
+        MERGE INTO mart.deliveries_live t USING changes c
+        ON t.window = c.window AND t.branch_id = c.branch_id
+        WHEN MATCHED THEN UPDATE SET *
+        WHEN NOT MATCHED THEN INSERT *
+    """)                                                 # bảng Delta Lake
+
+(per_window.writeStream
+    .outputMode("update")
+    .trigger(processingTime="1 minute")
+    .option("checkpointLocation", "s3://pho-may/checkpoints/live")
+    .foreachBatch(upsert_live)
+    .start())
+
+# Số chốt cho chị Thu: mỗi cửa sổ phát ra đúng một lần, khi watermark đã đi qua
+(per_window.writeStream
+    .outputMode("append")
+    .option("checkpointLocation", "s3://pho-may/checkpoints/final")
+    .toTable("mart.deliveries_final"))
+
+spark.streams.awaitAnyTermination()`
 },
 {
   title: 'Kho hộp hóa đơn', tech: 'Parquet, partition và small files',
@@ -151,8 +178,7 @@ query = """
 print(con.sql(query))
 
 # Kiểm tra pruning: tìm dòng "Scanning Files: 1/10"
-print(con.execute("EXPLAIN ANALYZE " + query).fetchone()[1])`,
-  quiz: [{q:'Bảng 50 GB, partition theo (ngày, cơ sở, giờ), trải 3 năm với 12 cơ sở. Query theo ngày rất chậm dù pruning vẫn hoạt động. Nguyên nhân?',a:['Trung bình mỗi file chỉ khoảng 160 KB, tốn thời gian mở file hơn đọc','Thiếu index trên cột ngày','Parquet không hợp với dữ liệu 50 GB'],c:0,e:'1.095 ngày × 12 × 24 ≈ 315.000 partition. 50 GB chia ra còn khoảng 160 KB mỗi partition. Với cỡ bảng này, partition theo tháng rồi sort theo ngày là đủ.'}]
+print(con.execute("EXPLAIN ANALYZE " + query).fetchone()[1])`
 },
 {
   title: 'Bát phở bốn mươi lăm triệu', tech: 'Data quality và data contract',
@@ -195,8 +221,7 @@ def check_revenue(history: dict[date, float], day: date, value: float,
         raise QualityError(f"{day}: lệch {drift:+.0%} so với mức thường {base:,.0f}")
 
 
-# Write-audit-publish: ghi staging → check_revenue(...) → đạt thì mới swap sang mart`,
-  quiz: [{q:'Upstream đổi cột status từ "PAID" thành "paid". Pipeline vẫn chạy xanh, nhưng doanh thu bằng 0 vì WHERE status = \'PAID\'. Cách phòng nào bắt được lỗi sớm nhất?',a:['Bọc query trong UPPER(status)','Tăng số retry của job','Contract test trong CI của upstream, kèm accepted_values check ở đầu vào'],c:2,e:'UPPER chỉ vá đúng một trường hợp này, mai họ đổi thành "completed" là lại hỏng. Contract chặn trước khi deploy, còn accepted_values là lưới thứ hai nếu lọt qua.'}]
+# Write-audit-publish: ghi staging → check_revenue(...) → đạt thì mới swap sang mart`
 },
 {
   title: 'Cắt cuốn sổ công thức', tech: 'Chuẩn bị dữ liệu cho RAG: chunking',
@@ -241,8 +266,7 @@ def _make(heading: str, sentences: list[str], source: str) -> dict:
     text = f"{heading}\\n{' '.join(sentences)}".strip()
     # Hash không đổi thì khỏi embed lại, tiết kiệm phần lớn chi phí khi re-index
     digest = hashlib.sha256(f"{source}\\n{text}".encode()).hexdigest()
-    return {"id": digest[:16], "text": text, "heading": heading, "source": source}`,
-  quiz: [{q:'Bot trả lời sai hạn bảo hành. Bạn in ra top-5 chunk thì thấy đúng câu “Thời hạn là 12 tháng”, nhưng chunk không cho biết của sản phẩm nào. Sửa gì trước?',a:['Đưa tên sản phẩm và heading vào từng chunk rồi index lại','Đổi sang model lớn hơn','Tăng top-k từ 5 lên 50'],c:0,e:'Thông tin định danh đã mất ngay từ lúc cắt, nên model nào cũng phải đoán. Tăng top-k còn kéo thêm nhiều câu “thời hạn là…” của sản phẩm khác vào.'}]
+    return {"id": digest[:16], "text": text, "heading": heading, "source": source}`
 },
 {
   title: 'Hai người tìm sách', tech: 'Hybrid search, RRF và biết nói không biết',
@@ -257,8 +281,8 @@ def _make(heading: str, sentences: list[str], source: str) -> dict:
 <p>Tối hôm ấy, vị khách lái ba vòng quanh ngõ. Cô Mây ra tận nơi xin lỗi, rồi quay vào bảo Khoa: “Nhân viên mới của cô, đứa nào không biết mà nói ‘để em hỏi lại’ thì cô giữ. Đứa nào bịa thì cô cho nghỉ. Dạy nó câu đó trước đi.”</p>
 <p>Khoa thêm một dòng cuối. Quán phở nhỏ đầu ngõ, giờ đã biết xếp hàng, biết nhớ, biết đếm, vừa học được điều khó nhất: biết mình không biết.</p>`,
   simTitle: 'Hỏi bốn câu, đổi cách tìm',
-  map: [['Người dò đúng chữ','BM25 / full-text search'],['Người hiểu ý','Vector search trên embedding'],['Cộng thứ hạng, bỏ điểm','Reciprocal Rank Fusion (RRF)'],['Số mẩu đưa cho trợ lý','Top-k'],['“Để em hỏi lại”','Abstain khi điểm liên quan thấp'],['Danh sách câu hỏi mẫu của Vy','Golden set để đo recall@k']],
-  points: ['<b>BM25 giỏi mã, tên riêng, số.</b> Vector giỏi cách diễn đạt khác chữ. Hybrid là mặc định hợp lý, và Qdrant, Elasticsearch, Pinecone đều hỗ trợ.','<b>RRF chỉ dùng thứ hạng,</b> nên không phải chuẩn hóa điểm. Cũng vì vậy điểm RRF <i>không</i> nói được kết quả có liên quan hay không. Muốn đặt ngưỡng từ chối, dùng điểm similarity hoặc reranker.','<b>Reranker</b> (cross-encoder) đọc cả câu hỏi lẫn chunk, chính xác hơn nhưng chậm. Lấy top 50 bằng hybrid rồi rerank còn 5.','<b>Đo retrieval riêng, câu trả lời riêng.</b> Khoảng 50 câu hỏi thật kèm chunk đúng là đủ để tính recall@k. Thêm cả câu mà tài liệu <i>không</i> có đáp án.','<b>Tiếng Việt:</b> thử tách từ (“nước_dùng”) cho BM25, và chọn embedding đa ngôn ngữ. Đo trên golden set của bạn rồi mới quyết.'],
+  map: [['Người dò đúng chữ','BM25 / full-text search'],['Người hiểu ý','Vector search trên embedding'],['Cộng thứ hạng, bỏ điểm','Reciprocal Rank Fusion (RRF)'],['Số mẩu đưa cho trợ lý','Top-k'],['“Để em hỏi lại”','Abstain khi điểm reranker thấp'],['Danh sách câu hỏi mẫu của Vy','Golden set để đo recall@k']],
+  points: ['<b>BM25 giỏi mã, tên riêng, số.</b> Vector giỏi cách diễn đạt khác chữ. Hybrid là mặc định hợp lý, và Qdrant, Elasticsearch, Pinecone đều hỗ trợ.','<b>RRF chỉ dùng thứ hạng,</b> nên không phải chuẩn hóa điểm. Cũng vì vậy điểm RRF <i>không</i> nói được kết quả có liên quan hay không. Muốn đặt ngưỡng từ chối, dùng điểm của reranker. Đặt ngưỡng trên cosine sẽ vứt nhầm chunk mà BM25 đã khớp đúng mã.','<b>Reranker</b> (cross-encoder) đọc cả câu hỏi lẫn chunk, chính xác hơn nhưng chậm. Lấy top 50 bằng hybrid rồi rerank còn 5.','<b>Đo retrieval riêng, câu trả lời riêng.</b> Khoảng 50 câu hỏi thật kèm chunk đúng là đủ để tính recall@k. Thêm cả câu mà tài liệu <i>không</i> có đáp án.','<b>Tiếng Việt:</b> thử tách từ (“nước_dùng”) cho BM25, và chọn embedding đa ngôn ngữ. Đo trên golden set của bạn rồi mới quyết.'],
   file: 'hybrid.py',
   code: `from collections import defaultdict
 
@@ -274,19 +298,20 @@ def rrf(*rankings: list[str]) -> list[str]:
     return sorted(score, key=score.get, reverse=True)
 
 
-def retrieve(query: str, bm25, vectors, k: int = 5, min_sim: float = 0.5) -> list[str]:
+def retrieve(query: str, bm25, vectors, reranker, k: int = 5, min_score: float = 0.5) -> list[str]:
     lexical = bm25.search(query, limit=50)        # -> [id, ...]
-    semantic = vectors.search(query, limit=50)    # -> [(id, cosine), ...]
+    semantic = vectors.search(query, limit=50)    # -> [id, ...]
+    candidates = rrf(lexical, semantic)[:50]
 
-    # Ngưỡng đặt trên cosine, không đặt trên điểm RRF. Hiệu chỉnh bằng golden set
-    if not semantic or semantic[0][1] < min_sim:
-        return []                                 # nơi gọi trả lời: "Để em hỏi lại quán ạ"
-
-    return rrf(lexical, [doc_id for doc_id, _ in semantic])[:k]
+    # Cross-encoder đọc cả câu hỏi lẫn chunk, trả điểm 0..1 theo đúng thứ tự candidates.
+    # Đừng đặt ngưỡng trên cosine: "P07" khớp đúng mã ở BM25 vẫn có thể có cosine thấp
+    scores = reranker.score(query, candidates)
+    ranked = sorted(zip(scores, candidates), reverse=True)
+    return [doc_id for score, doc_id in ranked if score >= min_score][:k]
+    # Danh sách rỗng: nơi gọi trả lời "Để em hỏi lại quán ạ". Hiệu chỉnh ngưỡng bằng golden set
 
 
 def recall_at_k(golden: list[tuple[str, str]], search, k: int = 5) -> float:
     """golden = [(câu hỏi, id chunk đúng), ...]"""
-    return sum(want in search(q)[:k] for q, want in golden) / len(golden)`,
-  quiz: [{q:'Recall@5 là 95%, nhưng người dùng vẫn chê câu trả lời sai. Bước hợp lý tiếp theo?',a:['Tăng top-k lên 20 để chắc ăn','Đổi vector database','Đo riêng bước sinh câu trả lời: câu trả lời có bám vào chunk đã lấy không'],c:2,e:'Retrieval đã lấy đúng chunk trong 95% trường hợp, nên lỗi còn lại chủ yếu nằm ở prompt, cách trình bày context hoặc ở model. Cũng nên xem golden set có giống câu hỏi thật của người dùng không.'}]
+    return sum(want in search(q)[:k] for q, want in golden) / len(golden)`
 });

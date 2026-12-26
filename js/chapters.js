@@ -24,8 +24,7 @@ const int    perInstance = 50;    // concurrency mỗi instance chịu được,
 const double targetLoad  = 0.7;   // chừa 30% cho burst
 
 int needed = (int)Math.Ceiling(concurrent / (perInstance * targetLoad)); // 2
-int deploy = needed + 1;                                                // N+1: chết một máy vẫn sống`,
-  quiz: [{q:'API chạy ở 90% công suất, latency trung bình 500 ms. Tăng gấp đôi tốc độ xử lý của server, traffic giữ nguyên. Theo mô hình M/M/1, latency về khoảng bao nhiêu?',a:['Khoảng 250 ms, vì nhanh gấp đôi','Khoảng 45 ms','Vẫn 500 ms, vì traffic không đổi'],c:1,e:'W = 1/(μ−λ). Ban đầu μ=1, λ=0,9 nên W tỉ lệ với 1/0,1 = 10. Sau đó μ=2 nên W tỉ lệ với 1/1,1 ≈ 0,91. Giảm 11 lần, còn khoảng 45 ms. Phần lớn 500 ms kia là chờ, không phải xử lý.'}]
+int deploy = needed + 1;                                                // N+1: chết một máy vẫn sống`
 },
 {
   title: 'Người xếp khách', tech: 'Load balancer',
@@ -67,8 +66,7 @@ int deploy = needed + 1;                                                // N+1: 
       }
     }
   }
-}`,
-  quiz: [{q:'Một instance mất kết nối DB và trả 500 chỉ sau 2 ms. Load balancer dùng least requests, không có health check. Chuyện gì xảy ra?',a:['Instance đó nhận ít request hơn vì đang lỗi','Mỗi instance vẫn nhận phần đều nhau','Instance đó hút phần lớn traffic và làm lỗi hàng loạt'],c:2,e:'Trả lỗi nhanh nên số request đang xử lý luôn gần 0, trông như node rảnh nhất. Health check, và passive check theo tỉ lệ lỗi, sẽ loại nó ra.'}]
+}`
 },
 {
   title: 'Khay thịt thái sẵn', tech: 'Cache, TTL và stampede',
@@ -105,8 +103,7 @@ int deploy = needed + 1;                                                // N+1: 
         await cache.RemoveAsync($"dish:{dish.Id}", ct); // 2. xóa cache sau
         // L1 ở các instance khác có thể còn cũ tối đa 1 phút
     }
-}`,
-  quiz: [{q:'Trang chủ cache một key, TTL 60 giây, 5.000 rps. Cứ mỗi phút CPU của DB lại vọt lên 100% trong vài giây. Sửa gì trước?',a:['Tăng TTL lên 10 phút','Thêm single-flight để chỉ một request rebuild key','Thêm read replica'],c:1,e:'Đây là stampede đúng lúc key hết hạn. Tăng TTL chỉ làm nó ít xảy ra hơn, mỗi lần vẫn nặng như cũ. Single-flight giảm hàng nghìn query xuống còn một query, hoặc một query mỗi instance.'}]
+}`
 },
 {
   title: 'Dây kẹp order', tech: 'Message queue và backpressure',
@@ -144,8 +141,7 @@ class Kitchen(Channel<Order> line, ICook cook, ILogger<Kitchen> log) : Backgroun
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 { log.LogError(ex, "Đơn {Id} hỏng", order.Id); /* thực tế: đẩy vào dead-letter */ }
             });
-}`,
-  quiz: [{q:'Consumer lag của Kafka tăng đều cả ngày lẫn đêm suốt một tuần. Cách xử lý nào đúng bản chất?',a:['Tăng retention để không mất message','Tăng throughput phía consumer: tối ưu xử lý, thêm partition và consumer','Tăng batch size của producer'],c:1,e:'Lag tăng cả lúc thấp điểm nghĩa là tải trung bình đã vượt công suất tiêu thụ. Queue không cứu được trường hợp này. Nhớ rằng số consumer có ích trong một group không vượt quá số partition.'}]
+}`
 },
 {
   title: 'Trả tiền hai lần', tech: 'Retry và idempotency',
@@ -159,10 +155,12 @@ class Kitchen(Channel<Order> line, ICook cook, ILogger<Kitchen> log) : Backgroun
 <p>Khoa nhìn cô, rồi bật cười. Cậu mất ba năm đi làm mới hiểu điều đó. Từ hôm sau, mỗi lần khách mở màn hình thanh toán, app phát một số vé. Gửi lại bao nhiêu lần cũng vẫn số ấy. Quán thấy số quen thì không trừ nữa, chỉ đọc lại câu trả lời lần trước.</p>`,
   simTitle: 'Làm rớt mạng ở hai chiều khác nhau',
   map: [['App tự gửi lại','Retry sau timeout'],['Chỉ thấy im lặng','Không phân biệt được request mất hay response mất'],['Số vé','Idempotency key'],['Đọc lại câu trả lời cũ','Trả response đã lưu'],['Sổ ghi số vé','Bảng có unique constraint']],
-  points: ['<b>Exactly-once delivery qua mạng không đảm bảo được.</b> Cách làm thực tế: at-least-once delivery cộng xử lý idempotent, kết quả <i>như thể</i> đúng một lần.','<b>Key do client sinh,</b> một key cho một ý định của người dùng, và giữ nguyên qua mọi lần retry. Sinh key ở server hoặc sinh mới mỗi lần retry thì vô dụng.','<b>Ghi key và ghi nghiệp vụ trong cùng một transaction.</b> Tách ra thì crash ở giữa sẽ tái tạo đúng bug ban đầu. Khi gọi payment gateway bên ngoài, truyền tiếp key đó sang họ.','<b>Retry phải có exponential backoff và jitter.</b> Nếu không, hàng nghìn client sẽ cùng đập lại vào server vừa hồi phục.'],
+  points: ['<b>Exactly-once delivery qua mạng không đảm bảo được.</b> Cách làm thực tế: at-least-once delivery cộng xử lý idempotent, kết quả <i>như thể</i> đúng một lần.','<b>Key do client sinh,</b> một key cho một ý định của người dùng, và giữ nguyên qua mọi lần retry. Sinh key ở server hoặc sinh mới mỗi lần retry thì vô dụng.','<b>Cùng key nhưng khác nội dung thì phải báo lỗi.</b> Lưu hash của request cạnh key để so. Trả lại kết quả cũ sẽ khiến client tưởng yêu cầu mới đã xong.','<b>Ghi key và ghi nghiệp vụ trong cùng một transaction.</b> Tách ra thì crash ở giữa sẽ tái tạo đúng bug ban đầu. Khi gọi payment gateway bên ngoài, truyền tiếp key đó sang họ.','<b>Retry phải có exponential backoff và jitter.</b> Nếu không, hàng nghìn client sẽ cùng đập lại vào server vừa hồi phục.'],
   file: 'PaymentService.cs (Dapper + SQL Server)',
   code: `public async Task<Receipt> PayAsync(string key, Payment p, CancellationToken ct)
 {
+    string hash = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(p)));
+
     await using var db = new SqlConnection(_cs);
     await db.OpenAsync(ct);
     await using var tx = (SqlTransaction)await db.BeginTransactionAsync(ct);
@@ -170,8 +168,8 @@ class Kitchen(Channel<Order> line, ICook cook, ILogger<Kitchen> log) : Backgroun
     {
         // PRIMARY KEY (CustomerId, IdemKey) là trọng tài, kể cả khi hai retry đến cùng lúc
         await db.ExecuteAsync(
-            "INSERT dbo.PaymentRequest (CustomerId, IdemKey) VALUES (@CustomerId, @key)",
-            new { p.CustomerId, key }, tx);
+            "INSERT dbo.PaymentRequest (CustomerId, IdemKey, RequestHash) VALUES (@CustomerId, @key, @hash)",
+            new { p.CustomerId, key, hash }, tx);
 
         var receipt = await ChargeAsync(db, tx, p);   // trừ số dư, ghi sổ cái
 
@@ -185,13 +183,14 @@ class Kitchen(Channel<Order> line, ICook cook, ILogger<Kitchen> log) : Backgroun
     catch (SqlException ex) when (ex.Number == 2627)  // trùng key: đã xử lý rồi
     {
         await tx.RollbackAsync(ct);
-        var json = await db.QuerySingleAsync<string>(
-            "SELECT ResponseJson FROM dbo.PaymentRequest WHERE CustomerId = @CustomerId AND IdemKey = @key",
+        var (oldHash, json) = await db.QuerySingleAsync<(string, string)>(
+            "SELECT RequestHash, ResponseJson FROM dbo.PaymentRequest WHERE CustomerId = @CustomerId AND IdemKey = @key",
             new { p.CustomerId, key });
+        if (oldHash != hash)                          // cùng key, khác nội dung: trả 422
+            throw new InvalidOperationException("Idempotency key đã dùng cho một yêu cầu khác");
         return JsonSerializer.Deserialize<Receipt>(json)!;
     }
-}`,
-  quiz: [{q:'Thao tác nào đã idempotent sẵn, gọi lại an toàn?',a:['UPDATE account SET balance = balance - 50 WHERE id = 7','UPDATE orders SET status = \'PAID\' WHERE id = 7','INSERT INTO logs (msg) VALUES (\'paid\')'],c:1,e:'Gán một giá trị tuyệt đối thì chạy bao nhiêu lần cũng ra cùng trạng thái. Phép trừ tương đối và INSERT không có unique key đều cộng dồn. Trong data pipeline cũng vậy: overwrite partition hoặc MERGE an toàn hơn append.'}]
+}`
 },
 {
   title: 'Sổ gốc và sổ chép', tech: 'Replication, consistency và CAP',
@@ -230,8 +229,7 @@ public class DbRouter(IConfiguration cfg, IHttpContextAccessor http)
         bool justWrote = ctx.Items.ContainsKey(Cookie) || ctx.Request.Cookies.ContainsKey(Cookie);
         return new SqlConnection(cfg.GetConnectionString(justWrote ? "Primary" : "ReadOnly"));
     }
-}`,
-  quiz: [{q:'User đổi avatar, trang reload vẫn thấy ảnh cũ, F5 lần nữa thì thấy ảnh mới. Cách sửa hợp lý nhất?',a:['Chuyển toàn bộ sang sync replication','Đọc profile của chính user đó từ leader trong vài giây sau khi ghi','Bỏ read replica'],c:1,e:'Chỉ người vừa ghi cần thấy ngay. Read-your-writes giải quyết đúng chỗ đó mà không bắt mọi lượt ghi trong hệ thống phải chậm lại.'}]
+}`
 },
 {
   title: 'Chia sổ khách quen', tech: 'Sharding và consistent hashing',
@@ -270,8 +268,7 @@ public class DbRouter(IConfiguration cfg, IHttpContextAccessor http)
     }
 
     static uint Hash(string s) => XxHash32.HashToUInt32(Encoding.UTF8.GetBytes(s));
-}`,
-  quiz: [{q:'Bảng orders của hệ thống SaaS được shard. Hầu hết query lọc theo tenant_id, và có một tenant chiếm 40% dữ liệu. Chọn gì?',a:['Shard theo order_date','Shard theo tenant_id, riêng tenant lớn chia tiếp theo (tenant_id, hash(order_id))','Shard theo order_id cho thật đều'],c:1,e:'order_id rất đều nhưng mỗi query theo tenant phải hỏi mọi shard. order_date tạo hot shard cho lượt ghi. tenant_id giữ query trong một shard, còn tenant ngoại cỡ thì tách riêng.'}]
+}`
 },
 {
   title: 'Lò bánh phở ngừng nghe máy', tech: 'Timeout, bulkhead và circuit breaker',
@@ -295,6 +292,8 @@ public class DbRouter(IConfiguration cfg, IHttpContextAccessor http)
         // Strategy thêm trước nằm ngoài cùng
         pipe.AddConcurrencyLimiter(permitLimit: 10);              // bulkhead
 
+        // Truyện đếm 5 lần lỗi liền cho dễ hình dung. Polly tính tỉ lệ lỗi trong một
+        // khoảng thời gian, hợp hơn khi nhiều request chạy song song
         pipe.AddCircuitBreaker(new HttpCircuitBreakerStrategyOptions
         {
             FailureRatio      = 0.5,                              // 50% lỗi
@@ -306,10 +305,11 @@ public class DbRouter(IConfiguration cfg, IHttpContextAccessor http)
         pipe.AddTimeout(TimeSpan.FromSeconds(2));                 // mỗi lượt gọi
     });
 
-// Nơi gọi: fallback khi breaker đang mở
+// Nơi gọi. ExecutionRejectedException là lớp cha của cả ba: breaker đang mở,
+// hết timeout, và vượt giới hạn 10 lượt gọi đồng thời
 try { return await supplier.CheckStockAsync(ct); }
-catch (BrokenCircuitException) { return StockStatus.TemporarilyUnavailable; }`,
-  quiz: [{q:'Service có 200 thread đồng bộ, nhận 100 rps, mọi request đều gọi một downstream bị treo. Timeout 30 giây. Bao lâu thì cạn thread?',a:['Khoảng 2 giây','Khoảng 30 giây','Không cạn, vì đã có timeout'],c:0,e:'Mỗi giây có 100 thread bị giữ lại và chưa thread nào được trả trước giây thứ 30. 200/100 = 2 giây. Theo Little’s Law, timeout cần dưới 2 giây mới giữ được pool, và circuit breaker giúp không phải chờ lần nào nữa.'}]
+catch (Exception ex) when (ex is ExecutionRejectedException or HttpRequestException)
+{ return StockStatus.TemporarilyUnavailable; }`
 },
 {
   title: 'Cuốn sổ của kế toán', tech: 'OLTP, OLAP và CDC',
@@ -335,18 +335,22 @@ USING (
     QUALIFY ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY lsn DESC) = 1  -- bản mới nhất
 ) AS s
 ON t.order_id = s.order_id
-WHEN MATCHED AND s.lsn > t.lsn THEN UPDATE SET      -- bỏ qua event đến muộn
+WHEN MATCHED AND s.lsn > t.lsn AND s.op = 'd' THEN UPDATE SET   -- event xóa không mang giá trị mới
+    is_deleted = TRUE, lsn = s.lsn
+WHEN MATCHED AND s.lsn > t.lsn THEN UPDATE SET                  -- lsn nhỏ hơn: event cũ, bỏ qua
     branch_id = s.branch_id, ordered_at = s.ordered_at, amount = s.amount,
-    is_deleted = (s.op = 'd'), lsn = s.lsn
+    is_deleted = FALSE, lsn = s.lsn
 WHEN NOT MATCHED THEN INSERT
     (order_id, branch_id, ordered_at, amount, is_deleted, lsn)
     VALUES (s.order_id, s.branch_id, s.ordered_at, s.amount, s.op = 'd', s.lsn);
 
 -- Câu hỏi của chị Thu: chỉ đọc 4 cột
-SELECT branch_id, DATE_TRUNC('month', ordered_at) AS month, SUM(amount) AS revenue
+-- ordered_at lưu UTC, đổi về giờ Việt Nam rồi mới cắt theo tháng
+SELECT branch_id,
+       DATE_TRUNC('month', CONVERT_TIMEZONE('UTC', 'Asia/Ho_Chi_Minh', ordered_at)) AS month,
+       SUM(amount) AS revenue
 FROM   dw.orders
 WHERE  NOT is_deleted
-GROUP  BY 1, 2;`,
-  quiz: [{q:'Code hiện tại: SaveChanges() vào SQL Server, rồi Publish() lên Kafka. Thỉnh thoảng warehouse thiếu đơn. Sửa thế nào?',a:['Đảo thứ tự: publish trước, lưu DB sau','Bọc Publish() trong try/catch và retry 3 lần','Dùng outbox table hoặc CDC từ transaction log'],c:2,e:'Process có thể chết giữa hai lệnh, và retry trong memory chết theo nó. Đảo thứ tự thì lại sinh ra đơn ma. Outbox và CDC chỉ có một lần ghi atomic duy nhất, phần phát đi luôn làm lại được từ log.'}]
+GROUP  BY 1, 2;`
 }
 ];

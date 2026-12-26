@@ -1,6 +1,6 @@
 {
 const $ = id => document.getElementById(id), KEY = 'pho-may-v1';
-let save = {quiz: {}, lens: 0}; try { save = {...save, ...JSON.parse(localStorage.getItem(KEY))}; } catch {}
+let save = {quiz: {}, qz: {}, lens: 0}; try { save = {...save, ...JSON.parse(localStorage.getItem(KEY))}; } catch {}
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
 const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 lens = save.lens ? 1 : 0;
@@ -36,9 +36,9 @@ ${stool(34, 414, '#d3261f')}${stool(150, 424, '#d3261f')}${stool(274, 416, '#1d4
 /* ---------- Mục lục và sơ đồ ---------- */
 const slug = i => '#chuong-' + (i + 1);
 function menu() {
-  const li = CHAPTERS.map((c, i) => `<li><a href="${slug(i)}"><b>${i + 1}</b><h3>${c.title}</h3><span>${c.tech}</span><i>${i in save.quiz ? (save.quiz[i] === c.quiz[0].c ? 'Đã đọc, quiz đúng' : 'Đã đọc, nên xem lại quiz') : c.hook}</i></a></li>`);
+  const li = CHAPTERS.map((c, i) => `<li><a href="${slug(i)}"><b>${i + 1}</b><h3>${c.title}</h3><span>${c.tech}</span><i>${seen(i) ? (Object.keys(answers(i)).length ? `Đã đọc, quiz đúng ${right(i)}/${QUIZ[i].length}` : 'Đã đọc, chưa làm quiz') : c.hook}</i></a></li>`);
   $('menu').innerHTML = li.slice(0, 9).join(''); $('menu2').innerHTML = li.slice(9).join('');
-  const next = CHAPTERS.findIndex((_, i) => !(i in save.quiz)), n = next < 0 ? 0 : next;
+  const next = CHAPTERS.findIndex((_, i) => !seen(i)), n = next < 0 ? 0 : next;
   $('start').href = slug(n); $('start').textContent = next < 0 ? 'Đọc lại từ đầu' : n ? `Đọc tiếp chương ${n + 1}` : 'Đọc từ chương 1';
 }
 function map() {
@@ -72,9 +72,16 @@ function changed(focus) { SIMS[cur].init(st); draw(); if (focus) { controls(); d
 function loop() { clearInterval(timer); const S = SIMS[cur]; if (S?.tick && playing) timer = setInterval(() => { if (document.hidden) return; S.tick(st); draw(); }, S.ms || 125); }
 
 /* ---------- Trang chương ---------- */
+const PERM = [[0,1,2],[1,2,0],[2,0,1],[1,0,2],[2,1,0],[0,2,1]];
+const order = (i, j) => PERM[(i * 3 + j + 1) * 37 % 97 % 11 % 6]; // cố định theo câu, để tải lại trang không đổi chỗ
+const answers = i => save.qz[i] || {};
+const right = i => Object.values(answers(i)).filter(a => a === 0).length;
+const seen = i => i in save.quiz || Object.keys(answers(i)).length > 0;
 function quiz() {
-  const c = CHAPTERS[cur].quiz[0], a = save.quiz[cur], d = a !== undefined;
-  $('quiz').innerHTML = `<fieldset class="quiz"><legend>${c.q}</legend>${c.a.map((t, i) => `<button data-a="${i}" ${d ? 'disabled' : ''} class="${d ? i === c.c ? 'yes' : i === a ? 'no' : '' : ''}">${esc(t)}</button>`).join('')}</fieldset><div aria-live="polite">${d ? `<p style="margin-top:14px"><b>${a === c.c ? 'Đúng.' : 'Chưa đúng.'}</b> ${c.e}</p><button class="btn alt" id="again">Làm lại</button>` : ''}</div>`;
+  const A = answers(cur), n = Object.keys(A).length;
+  $('quiz').innerHTML = QUIZ[cur].map(([q, a, e], j) => { const x = A[j], d = x !== undefined;
+    return `<fieldset class="quiz"><legend>${q}</legend>${order(cur, j).map(k => `<button data-q="${j}" data-a="${k}" ${d ? 'disabled' : ''} class="${d ? k === 0 ? 'yes' : k === x ? 'no' : '' : ''}">${esc(a[k])}</button>`).join('')}<div aria-live="polite" tabindex="-1" id="why-${j}">${d ? `<p><b>${x === 0 ? 'Đúng.' : 'Chưa đúng.'}</b> ${esc(e)}</p>` : ''}</div></fieldset>`; }).join('')
+    + (n === QUIZ[cur].length ? `<p><b>Đúng ${right(cur)}/${n} câu.</b></p>` : '') + (n ? '<button class="btn alt" id="again">Làm lại</button>' : '');
 }
 function chapter(i) {
   const c = CHAPTERS[i], S = SIMS[i]; cur = i; st = {};
@@ -87,7 +94,7 @@ function chapter(i) {
 <section class="band simband"><div class="in"><h2>${c.simTitle}</h2><div class="sim"><div class="ctl" id="ctl"></div><div class="stage" id="stage"></div></div></div></section>
 <section class="band"><div class="in two"><div><h2>Từ quán phở ra hệ thống</h2><table><thead><tr><th>Quán phở</th><th>Hệ thống</th></tr></thead><tbody>${c.map.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</tbody></table></div><div><h2>Điều cần nhớ khi thiết kế</h2><ul class="pts">${c.points.map(p => `<li>${p}</li>`).join('')}</ul></div></div></section>
 <section class="band" style="padding-top:0"><div class="in"><h2>Viết ra code</h2><div class="code"><span class="fn">${c.file}</span><button class="cp" id="copy">Copy</button><pre tabindex="0"><code style="overflow-wrap:normal">${esc(c.code)}</code></pre></div></div></section>
-<section class="band simband"><div class="in"><h2 style="margin-bottom:18px">Thử một tình huống</h2><div id="quiz" style="max-width:760px"></div></div></section>
+<section class="band simband"><div class="in"><h2 style="margin-bottom:18px">Thử ba tình huống</h2><div id="quiz" style="max-width:760px"></div></div></section>
 <section class="band"><nav class="in nav" aria-label="Chuyển chương">${i ? `<a class="btn alt" href="${slug(i - 1)}">Chương ${i}: ${CHAPTERS[i - 1].title}</a>` : '<a class="btn alt" href="#muc-luc">Về thực đơn</a>'}${i < CHAPTERS.length - 1 ? `<a class="btn" href="${slug(i + 1)}">Chương ${i + 2}: ${CHAPTERS[i + 1].title}</a>` : '<a class="btn" href="#muc-luc">Về thực đơn</a>'}</nav></section>`;
   controls(); draw(); quiz(); loop();
 }
@@ -96,8 +103,8 @@ $('chapter').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset, S = SIMS[cur];
   if (d.k) { const c = S.ctl.find(x => x.k === d.k); st[d.k] = c.t === 'tog' ? d.i === '1' : c.o[d.i][0]; changed(`[data-k="${d.k}"][data-i="${d.i}"]`); }
   else if (d.go) { S.ctl.find(x => x.k === d.go).go(st); draw(); }
-  else if (d.a) { save.quiz[cur] = +d.a; keep(); quiz(); $('again').focus({preventScroll: true}); }
-  else if (b.id === 'again') { delete save.quiz[cur]; keep(); quiz(); }
+  else if (d.a) { save.qz[cur] = {...answers(cur), [d.q]: +d.a}; keep(); quiz(); $('why-' + d.q).focus({preventScroll: true}); }
+  else if (b.id === 'again') { save.quiz[cur] = 0; delete save.qz[cur]; keep(); quiz(); }
   else if (b.id === 'play') { playing = !playing; b.textContent = playing ? 'Tạm dừng' : 'Chạy tiếp'; loop(); }
   else if (b.id === 'copy') navigator.clipboard.writeText(CHAPTERS[cur].code).then(() => b.textContent = 'Đã copy', () => b.textContent = 'Không copy được').then(() => setTimeout(() => b.textContent = 'Copy', 1600));
 });

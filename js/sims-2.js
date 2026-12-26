@@ -120,30 +120,30 @@ SIMS.push(
 /* 15. Hybrid search */
 {
   docs: ['P01 Phở bò tái: 50.000đ','P02 Phở sốt vang: nước đậm, nhiều gừng và quế, 60.000đ','P07 Phở gà ta: có lá chanh, 55.000đ','C01 Cơm rang dưa bò: 50.000đ','N03 Trà đá: miễn phí','Giờ mở cửa: 6:00 đến 21:00, nghỉ mùng một Tết','Đổi món: miễn phí trong mười phút nếu bếp làm sai','Tích điểm: mỗi 10.000đ được một điểm'],
-  // Độ tương đồng minh họa cho hành vi thường gặp của embedding, không phải số đo thật
+  // sim (vector) và rr (reranker) minh họa hành vi thường gặp, không phải số đo thật
   qs: {
-    code: {q:'P07 giá bao nhiêu?', right:2, sim:[.66,.60,.63,.55,.44,.31,.33,.42], a:'P07 là phở gà ta, 55.000đ ạ.', w:'Dạ 50.000đ ạ.'},
-    cold: {q:'Trời rét ăn gì cho ấm người?', right:1, sim:[.55,.68,.54,.47,.36,.29,.30,.22], a:'Mời anh chị thử phở sốt vang, nhiều gừng và quế ạ.', w:'Dạ quán có nhiều món lắm ạ.'},
-    swap: {q:'Bếp làm sai món thì đổi được không?', right:6, sim:[.35,.33,.34,.36,.30,.38,.74,.33], a:'Quán đổi miễn phí trong mười phút nếu bếp làm sai ạ.', w:'Dạ quán không đổi ạ.'},
-    park: {q:'Quán có chỗ gửi ô tô không?', right:-1, sim:[.27,.25,.26,.24,.31,.42,.33,.30], w:'Dạ có, quán có bãi xe rộng ạ!'}},
+    code: {q:'P07 giá bao nhiêu?', right:2, sim:[.66,.60,.63,.55,.44,.31,.33,.42], rr:[.12,.08,.97,.07,.03,.01,.02,.02], a:'P07 là phở gà ta, 55.000đ ạ.', w:'Dạ 50.000đ ạ.'},
+    cold: {q:'Trời rét ăn gì cho ấm người?', right:1, sim:[.55,.68,.54,.47,.36,.29,.30,.22], rr:[.44,.91,.42,.30,.04,.01,.02,.01], a:'Mời anh chị thử phở sốt vang, nhiều gừng và quế ạ.', w:'Dạ quán có nhiều món lắm ạ.'},
+    swap: {q:'Bếp làm sai món thì đổi được không?', right:6, sim:[.35,.33,.34,.36,.30,.38,.74,.33], rr:[.03,.02,.03,.04,.02,.05,.98,.03], a:'Quán đổi miễn phí trong mười phút nếu bếp làm sai ạ.', w:'Dạ quán không đổi ạ.'},
+    park: {q:'Quán có chỗ gửi ô tô không?', right:-1, sim:[.27,.25,.26,.24,.31,.42,.33,.30], rr:[.02,.01,.02,.01,.03,.09,.04,.02], w:'Dạ có, quán có bãi xe rộng ạ!'}},
   ctl: [
     {k:'q', t:'seg', v:'code', l:['Khách hỏi gì?','Câu hỏi'], o:[['code','P07 giá bao nhiêu?'],['cold','Trời rét ăn gì cho ấm người?'],['swap','Bếp làm sai món thì đổi được không?'],['park','Quán có chỗ gửi ô tô không?']]},
     {k:'by', t:'seg', v:'vec', l:['Nhờ ai tìm?','Cách tìm'], o:[['bm',['Người dò đúng chữ','BM25']],['vec',['Người hiểu ý','Vector search']],['hy',['Cả hai, cộng thứ hạng','Hybrid (RRF)']]]},
     {k:'top', t:'range', min:1, max:5, step:1, v:1, l:['Số mẩu đưa cho trợ lý','Top-k'], u:''},
-    {k:'abs', t:'tog', v:false, l:['Không chắc thì nói “để em hỏi lại”','Từ chối khi similarity dưới 0,5']}],
+    {k:'abs', t:'tog', v:false, l:['Không chắc thì nói “để em hỏi lại”','Reranker loại chunk dưới 0,5']}],
   init() {},
   find(s) {
     const Q = this.qs[s.q], b = bm25(this.docs, Q.q), rank = a => a.map((v, i) => [i, v]).filter(x => x[1] > 0).sort((x, y) => y[1] - x[1]), B = rank(b), V = rank(Q.sim), f = Array(8).fill(0);
     [B, V].forEach(R => R.forEach(([i], k) => f[i] += 1 / (61 + k)));
-    return {Q, list: s.by === 'bm' ? B : s.by === 'vec' ? V : rank(f), max: Math.max(...Q.sim)};
+    return {Q, list: s.by === 'bm' ? B : s.by === 'vec' ? V : rank(f)};
   },
   view(s) {
-    const {Q, list, max} = this.find(s), got = list.slice(0, s.top), hit = got.some(x => x[0] === Q.right), pos = list.findIndex(x => x[0] === Q.right) + 1, no = s.abs && max < .5, empty = !got.length;
+    const {Q, list} = this.find(s), pick = list.slice(0, s.top), got = pick.filter(x => !s.abs || Q.rr[x[0]] >= .5), max = Math.max(0, ...pick.map(x => Q.rr[x[0]])), hit = got.some(x => x[0] === Q.right), pos = list.findIndex(x => x[0] === Q.right) + 1, no = s.abs && pick.length > 0 && !got.length, empty = !pick.length;
     const reply = no || empty ? 'Để em hỏi lại quán rồi báo mình ạ.' : hit ? Q.a : Q.w, good = Q.right < 0 ? no : hit, mx = list[0]?.[1] || 1;
-    return kpi([[good ? 'Đúng' : empty ? 'Tay trắng' : 'Sai', ['câu trả lời','câu trả lời'], good ? 'ok' : 'bad'], [Q.right < 0 ? 'Không có' : pos ? 'Hạng ' + pos : 'Không thấy', ['mẩu đúng nằm ở','vị trí của tài liệu đúng'], pos === 1 ? 'ok' : ''], [vn(max, 2), ['điểm “hiểu ý” cao nhất','cosine similarity cao nhất'], max < .5 ? 'bad' : '']])
-    + `<div style="display:grid;gap:7px">${list.slice(0, 5).map(([i, v], k) => `<div style="font-size:14px;line-height:1.45;padding:8px 12px;border-radius:8px;background:var(--panel);${k < s.top && !no ? `outline:3px solid ${i === Q.right ? 'var(--blue)' : 'var(--red)'};outline-offset:-3px` : 'opacity:.6'}"><b>${k + 1}.</b> ${this.docs[i]}<div class="track" style="height:6px;margin-top:5px;background:var(--line)"><i style="width:${v / mx * 100}%"></i></div></div>`).join('') || `<p>${L(['Không mẩu nào có chữ trùng với câu hỏi.','Không tài liệu nào khớp từ khóa.'])}</p>`}</div>
+    return kpi([[good ? 'Đúng' : empty ? 'Tay trắng' : no ? 'Từ chối' : 'Sai', ['câu trả lời','câu trả lời'], good ? 'ok' : 'bad'], [Q.right < 0 ? 'Không có' : pos ? 'Hạng ' + pos : 'Không thấy', ['mẩu đúng nằm ở','vị trí của tài liệu đúng'], pos === 1 ? 'ok' : ''], [vn(max, 2), ['mức liên quan của mẩu được đưa','điểm reranker cao nhất trong top-k'], max < .5 ? 'bad' : 'ok']])
+    + `<div style="display:grid;gap:7px">${list.slice(0, 5).map(([i, v], k) => `<div style="font-size:14px;line-height:1.45;padding:8px 12px;border-radius:8px;background:var(--panel);${got.some(x => x[0] === i) ? `outline:3px solid ${i === Q.right ? 'var(--blue)' : 'var(--red)'};outline-offset:-3px` : 'opacity:.6'}"><b>${k + 1}.</b> ${this.docs[i]}<div class="track" style="height:6px;margin-top:5px;background:var(--line)"><i style="width:${v / mx * 100}%"></i></div></div>`).join('') || `<p>${L(['Không mẩu nào có chữ trùng với câu hỏi.','Không tài liệu nào khớp từ khóa.'])}</p>`}</div>
     <p style="margin:16px 0 0;font-size:17px"><b>Trợ lý:</b> “${reply}”</p>`
-    + say(Q.right < 0 ? (no ? L(['Sổ không có đáp án, và trợ lý biết điều đó.','Điểm cao nhất dưới ngưỡng nên hệ thống từ chối. Đây là hành vi đúng.']) : L(['Sổ không có đáp án nhưng lúc nào cũng có một mẩu “gần nhất”. Bật nút từ chối thử xem.','Top-k luôn trả về thứ gì đó, kể cả khi không có gì liên quan.'])) : good ? (s.by === 'hy' ? L(['Cả hai người gộp lại thì che được điểm mù của nhau.','RRF gộp hai bảng xếp hạng mà không cần chuẩn hóa điểm.']) : L(['Đúng, nhưng thử câu khác với cùng cách tìm này xem.','Đúng ở câu này. Thử câu khác với cùng phương pháp.'])) : s.by === 'vec' ? L(['Người hiểu ý thấy P01 và P07 na ná nhau.','Embedding không phân biệt tốt các mã gần giống nhau.']) : L(['Người dò chữ không tìm được khi khách dùng từ khác.','BM25 cần từ trùng khớp, không hiểu diễn đạt khác.']))
-    + '<p style="font-size:14px;margin:8px 0 0">BM25 và RRF được tính thật. Điểm vector và câu trả lời là số liệu minh họa soạn sẵn.</p>';
+    + say(Q.right < 0 ? (no ? L(['Sổ không có đáp án, và trợ lý biết điều đó.','Reranker chấm mọi chunk dưới ngưỡng nên hệ thống từ chối. Đây là hành vi đúng.']) : L(['Sổ không có đáp án nhưng lúc nào cũng có một mẩu “gần nhất”. Bật nút từ chối thử xem.','Top-k luôn trả về thứ gì đó, kể cả khi không có gì liên quan.'])) : good ? (s.by === 'hy' ? L(['Cả hai người gộp lại thì che được điểm mù của nhau.','RRF gộp hai bảng xếp hạng mà không cần chuẩn hóa điểm.']) : L(['Đúng, nhưng thử câu khác với cùng cách tìm này xem.','Đúng ở câu này. Thử câu khác với cùng phương pháp.'])) : no ? L(['Mẩu lấy ra không liên quan, nên trợ lý hỏi lại thay vì nói sai giá. Vẫn tốt hơn là bịa.','Reranker loại chunk sai nên bot từ chối. Tốt hơn trả lời sai, nhưng gốc rễ vẫn là retrieval.']) : s.by === 'vec' ? L(['Người hiểu ý thấy P01 và P07 na ná nhau.','Embedding không phân biệt tốt các mã gần giống nhau.']) : L(['Người dò chữ không tìm được khi khách dùng từ khác.','BM25 cần từ trùng khớp, không hiểu diễn đạt khác.']))
+    + '<p style="font-size:14px;margin:8px 0 0">BM25 và RRF được tính thật. Điểm vector, điểm reranker và câu trả lời là số liệu minh họa soạn sẵn.</p>';
   }
 });

@@ -63,12 +63,12 @@ const SIMS = [
     s.n.forEach((q, i) => { if (q.length && rand() < 1 - Math.exp(-(i === 1 && s.slow ? 2 : 6) * dt)) { s.done.push(s.t - q.shift()); if (s.done.length > 300) s.done.shift(); } });
   },
   view(s) {
-    const d = [...s.done].sort((a, b) => a - b), p = f => d.length ? d[Math.floor(f * (d.length - 1))] : 0, f = s.all ? s.fail / s.all : 0;
+    const d = [...s.done, ...s.n.flat().map(t => s.t - t)].sort((a, b) => a - b), p = f => d.length ? d[Math.floor(f * (d.length - 1))] : 0, f = s.all ? s.fail / s.all : 0;
     const cap = 6 + (s.slow ? 2 : 6) + (s.dead ? 0 : 6);
     const msg = s.dead && !s.hc ? (s.algo === 'rr' ? L(['Một phần ba số khách bị chỉ vào bếp đã tắt.','1/3 request đi vào server chết.']) : L(['Bếp tắt luôn vắng nên càng được chỉ khách vào.','Black hole: server lỗi nhanh nên trông rảnh nhất và hút nhiều traffic hơn.']))
       : s.lam >= cap ? L(['Tổng sức của các bếp còn sống không đủ. Chia khéo mấy cũng vậy.','Tải vượt tổng capacity. Load balancing không thay được scaling.'])
       : s.algo === 'rr' && s.slow && s.lam / (s.dead ? 2 : 3) >= 2 ? L(['Chia đều số người, nhưng bếp yếu gas nhận nhiều hơn sức nó.','Round robin không biết server 2 chậm, nên queue ở đó dài dần.']) : L(['Các hàng đang cân bằng.','Các queue đang cân bằng.']);
-    return kpi([[vn(p(.5), 1) + ' phút', ['nửa số khách chờ dưới mức này','latency p50']], [vn(p(.99), 1) + ' phút', ['1% khách chờ lâu hơn mức này','latency p99'], p(.99) > 2 ? 'bad' : ''], [vn(f * 100) + '%', ['khách bị đuổi về','error rate'], f > 0 ? 'bad' : '']])
+    return kpi([[vn(p(.5), 1) + ' phút', ['nửa số khách chờ dưới mức này','latency p50']], [vn(p(.99), 1) + ' phút', ['1% khách chờ lâu hơn, tính cả người còn xếp hàng','latency p99, tính cả request còn chờ'], p(.99) > 2 ? 'bad' : ''], [vn(f * 100) + '%', ['khách bị đuổi về','error rate'], f > 0 ? 'bad' : '']])
     + `<div class="rows">${s.n.map((q, i) => { const dead = i === 2 && s.dead, slow = i === 1 && s.slow; return `<div class="row"><div class="pot ${dead ? 'dead' : slow ? 'slow' : q.length ? 'on' : ''}"><strong>${L(['Bếp','Server'])} ${i + 1}</strong>${dead ? L(['đã tắt','500']) : slow ? '2/phút' : '6/phút'}</div>${crowd(q.length, 24)}</div>`; }).join('')}</div>` + say(msg);
   }
 },
