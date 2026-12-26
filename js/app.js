@@ -4,7 +4,7 @@ let save = {quiz: {}, qz: {}, notes: {}, lens: 0}; try { save = {...save, ...JSO
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
 const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 lens = save.lens ? 1 : 0;
-let cur = -1, st, timer, playing;
+let cur = -1, st, timer, playing, readTo;
 
 /* ---------- Tranh trang chủ ---------- */
 function person(x, y, k, shirt, hair, long) {
@@ -73,7 +73,9 @@ function controls() {
   }).join('') + (S.tick ? `<button class="btn alt" id="play">${playing ? 'Tạm dừng' : 'Chạy tiếp'}</button>` : '');
 }
 function draw() { const g = $('stage'); if (!g) return; const cs = getComputedStyle(g); g.innerHTML = SIMS[cur].view(st, Math.max(240, g.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight))); }
-function changed(focus) { SIMS[cur].init(st); draw(); if (focus) { controls(); document.querySelector(focus)?.focus(); } }
+function changed(focus) { SIMS[cur].init(st); draw(); // init có thể kéo một thanh về giới hạn, nên cập nhật lại thanh đó
+  SIMS[cur].ctl.forEach(c => { const x = c.t === 'range' && $('c-' + c.k); if (x && +x.value !== st[c.k]) { x.value = st[c.k]; $('o-' + c.k).textContent = show(c); } });
+  if (focus) { controls(); document.querySelector(focus)?.focus(); } }
 function loop() { clearInterval(timer); const S = SIMS[cur]; if (S?.tick && playing) timer = setInterval(() => { if (document.hidden) return; S.tick(st); draw(); }, S.ms || 125); }
 
 /* ---------- Trang chương ---------- */
@@ -104,6 +106,8 @@ ${c.design ? steps(c.design) : ''}<section class="band simband"><div class="in">
 <section class="band"><div class="in"><h2>Đọc thêm</h2><ul class="read">${READING[i].map(([u, t, w]) => `<li><a href="${u}">${esc(t)}</a><span>${w}</span></li>`).join('')}</ul></div></section>
 <section class="band" style="padding-top:0"><nav class="in nav" aria-label="Chuyển chương">${i ? `<a class="btn alt" href="${slug(i - 1)}">Chương ${i}: ${CHAPTERS[i - 1].title}</a>` : '<a class="btn alt" href="#muc-luc">Về thực đơn</a>'}${i < CHAPTERS.length - 1 ? `<a class="btn" href="${slug(i + 1)}">Chương ${i + 2}: ${CHAPTERS[i + 1].title}</a>` : '<a class="btn" href="#muc-luc">Về thực đơn</a>'}</nav></section>`;
   controls(); draw(); quiz(); loop();
+  // Đọc tới phần quiz thì tính là đã đọc, không bắt làm quiz
+  readTo?.disconnect(); readTo = new IntersectionObserver(e => { if (e.some(x => x.isIntersecting) && !(i in save.quiz)) { save.quiz[i] = 1; keep(); } }); readTo.observe($('quiz'));
 }
 $('chapter').addEventListener('input', e => { if (e.target.dataset.note) { save.notes[e.target.dataset.note] = e.target.value; return keep(); } const k = e.target.id.slice(2), c = SIMS[cur].ctl.find(x => x.k === k); if (!c) return; st[k] = +e.target.value; $('o-' + k).textContent = show(c); changed(); });
 $('chapter').addEventListener('click', e => {
@@ -121,9 +125,9 @@ function setLens(v) { lens = save.lens = v; keep(); [0, 1].forEach(i => $('lens'
 [0, 1].forEach(i => $('lens' + i).onclick = () => setLens(i));
 function route(first) {
   const m = /^#chuong-(\d+)$/.exec(location.hash), i = m ? m[1] - 1 : -1, on = !!CHAPTERS[i];
-  $('home').hidden = on; $('chapter').hidden = !on;
+  document.title = on ? `${i + 1}. ${CHAPTERS[i].title} | Phở Mây` : 'Phở Mây system design'; $('home').hidden = on; $('chapter').hidden = !on;
   if (on) { chapter(i); scrollTo(0, 0); if (first !== true) $('chapter').querySelector('h1').focus({preventScroll: true}); }
-  else { clearInterval(timer); cur = -1; $('chapter').innerHTML = ''; menu(); if (location.hash === '#muc-luc') $('muc-luc').scrollIntoView(); }
+  else { clearInterval(timer); readTo?.disconnect(); cur = -1; $('chapter').innerHTML = ''; menu(); if (location.hash === '#muc-luc') $('muc-luc').scrollIntoView(); }
 }
 addEventListener('hashchange', route);
 const ro = new ResizeObserver(() => { if (cur >= 0) draw(); }); ro.observe(document.body);

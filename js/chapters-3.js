@@ -69,7 +69,15 @@ public class LeaseStore(string cs)
   map: [['Lọ xu của từng khách','Token bucket'],['Lọ chứa được mười xu','Burst (TokenLimit)'],['Mỗi giây thả một xu','Tốc độ nạp (refill rate)'],['Sổ đếm về không mỗi phút','Fixed window'],['Đếm theo tài khoản hay địa chỉ','Partition key'],['Nói rõ phải đợi bao lâu','429 kèm Retry-After']],
   points: ['<b>Chọn key quan trọng hơn chọn thuật toán.</b> Ưu tiên user hoặc API key. Chỉ dùng IP cho người chưa đăng nhập, với giới hạn rộng hơn vì nhiều người dùng chung một IP.','<b>Token bucket</b> là mặc định tốt: cho phép burst nhỏ, giữ tốc độ trung bình. Fixed window đơn giản nhưng lọt gấp đôi ở ranh giới.','<b>Nhiều instance đếm riêng</b> thì giới hạn thật bị nhân lên. Đếm chung ở Redis hoặc gateway, và quyết định trước: khi Redis chết thì cho qua hay chặn?','<b>Rate limit khác load shedding.</b> Rate limit chặn một người dùng quá phần. Load shedding bỏ bớt việc ít quan trọng khi cả hệ thống quá tải, dù không ai làm sai.','<b>Client phải nghe lời:</b> trả 429 kèm Retry-After, và client phải backoff có jitter.'],
   file: 'Program.cs (ASP.NET Core rate limiting)',
-  code: `builder.Services.AddRateLimiter(o =>
+  code: `// Đứng sau load balancer thì RemoteIpAddress là IP của load balancer.
+// Lấy IP thật từ X-Forwarded-For, và chỉ tin header này khi nó đến từ proxy của mình
+builder.Services.Configure<ForwardedHeadersOptions>(o =>
+{
+    o.ForwardedHeaders = ForwardedHeaders.XForwardedFor;
+    o.KnownProxies.Add(IPAddress.Parse("10.0.0.5"));
+});
+
+builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 
@@ -99,7 +107,8 @@ public class LeaseStore(string cs)
 
 // Bộ đếm nằm trong memory của từng instance. Chạy N instance thì giới hạn thật gấp N lần,
 // cần chính xác thì đếm chung ở gateway hoặc Redis.
-// Thứ tự: UseAuthentication() → UseRateLimiter(), nếu không ctx.User luôn trống.`
+// Thứ tự: UseForwardedHeaders() → UseAuthentication() → UseRateLimiter().
+// Đặt sai thì IP là của proxy, hoặc ctx.User luôn trống.`
 },
 {
   title: 'Tờ phiếu đi theo bát phở', tech: 'Observability: trace, percentile và SLO',
@@ -144,16 +153,17 @@ public static class Kitchen
     static readonly Meter Meter = new(Name);
     static readonly Histogram<double> Duration = Meter.CreateHistogram<double>("order.duration", "s");
 
-    public static async Task CookAsync(int orderId, string branch, Func<Task> work)
+    public static async Task CookAsync(int orderId, DateTimeOffset orderedAt, string branch, Func<Task> work)
     {
         using var span = Trace.StartActivity("cook");
         span?.SetTag("order.id", orderId);          // nhiều giá trị: để ở trace
-        var start = Stopwatch.GetTimestamp();
         try { await work(); }
         catch (Exception ex) { span?.SetStatus(ActivityStatusCode.Error, ex.Message); throw; }
         finally
         {
-            Duration.Record(Stopwatch.GetElapsedTime(start).TotalSeconds,
+            // Tính từ lúc khách đặt, gồm cả xếp hàng. Chỉ đo work() thì khách chờ
+            // 40 phút vẫn hiện thành vài phút, và SLO luôn đẹp
+            Duration.Record((DateTimeOffset.UtcNow - orderedAt).TotalSeconds,
                 new KeyValuePair<string, object?>("branch", branch)); // ít giá trị: để ở metric
         }
     }

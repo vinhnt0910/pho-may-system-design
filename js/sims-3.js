@@ -7,9 +7,9 @@ SIMS.push(
     {k:'left', t:'range', min:1, max:6, step:1, v:1, l:['Số người còn liên lạc được với cô Mây (kể cả cô)','Số node cùng phía với leader cũ'], u:''},
     {k:'mode', t:'seg', v:'self', l:['Khi không thấy người giữ sổ','Điều kiện lên làm leader'], o:[['self',['Ai nhanh tay thì lên thay','Tự phong khi hết timeout']],['maj',['Phải được quá nửa đồng ý','Cần đa số (quorum)']]]},
     {k:'fence', t:'tog', v:false, l:['Bếp kiểm tra số nhiệm kỳ trên con dấu','Storage kiểm tra fencing token']}],
-  init() {},
+  init(s) { s.left = Math.min(s.left, s.n); },
   calc(s) {
-    const a = Math.min(s.left, s.n), b = s.n - a, need = Math.floor(s.n / 2) + 1, maj = s.mode === 'maj';
+    const a = s.left, b = s.n - a, need = Math.floor(s.n / 2) + 1, maj = s.mode === 'maj';
     const A = maj ? a >= need : true, B = b > 0 && (maj ? b >= need : true);
     return {a, b, need, A, B, leaders: A + B, tol: Math.floor((s.n - 1) / 2)};
   },
@@ -31,7 +31,7 @@ SIMS.push(
     {k:'srv', t:'range', min:1, max:4, step:1, v:1, l:['Số quầy, mỗi quầy đếm riêng','Số instance, mỗi instance đếm riêng'], u:''}],
   init() {},
   calc(s) {
-    // 180 giây. Bot bấm từ giây 50 đến 110. 15 khách thật, mỗi người 6 giây bấm một lần
+    // 180 giây. Bot bấm từ giây 50 đến 110. 15 khách thật, mỗi người 20 giây bấm một lần: 45 lượt/phút, dưới giới hạn chung
     const st = {}, out = [];
     const take = (who, t, srv) => {
       if (s.algo === 'none') return true;
@@ -43,7 +43,7 @@ SIMS.push(
     for (let t = 0; t < 180; t++) {
       const o = {bot: 0, botNo: 0, ok: 0, no: 0};
       if (t >= 50 && t < 110) for (let i = 0; i < s.bot; i++) o[take('bot', t, r++ % s.srv) ? 'bot' : 'botNo']++;
-      for (let u = 0; u < 15; u++) if (t % 6 === u % 6) o[take('u' + u, t, r++ % s.srv) ? 'ok' : 'no']++;
+      for (let u = 0; u < 15; u++) if (t % 20 === u) o[take('u' + u, t, r++ % s.srv) ? 'ok' : 'no']++;
       out.push(o);
     }
     return out;
@@ -55,7 +55,7 @@ SIMS.push(
     return kpi([[vn(no) + '%', ['lượt của khách thật bị từ chối','request hợp lệ bị 429'], no ? 'bad' : 'ok'], [vn(peak), ['lượt bot lọt qua trong 15 giây dồn dập nhất','request của bot lọt qua, đỉnh 15 giây'], peak > 60 ? 'bad' : ''], [vn(sum('botNo') / (sum('bot') + sum('botNo')) * 100) + '%', ['lượt của bot bị chặn','request của bot bị chặn']]])
     + `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="Số lượt mỗi giây trong ba phút">${D.map((o, i) => { let y = bot, x = ''; for (const [k, c] of [['ok','var(--blue)'],['no','var(--mid)'],['bot','var(--red)'],['botNo','var(--idle)']]) if (o[k]) { y -= H(o[k]); x += `<rect x="${(i * bw).toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(1, bw * .85).toFixed(1)}" height="${H(o[k]).toFixed(1)}" fill="${c}"/>`; } return x; }).join('')}${[60, 120].map(t => `<path d="M${t * bw} ${top}V${bot}" stroke="var(--ink)" stroke-dasharray="4 4"/>`).join('')}<path d="M0 ${bot}H${w}" stroke="var(--soft)"/><text x="0" y="14">${L(['Lượt mỗi giây, vạch đứt là lúc sang phút mới','Request mỗi giây, vạch đứt: ranh giới phút'])}</text><text x="0" y="${h - 6}">0</text><text x="${w}" y="${h - 6}" text-anchor="end">3 phút</text></svg>
     <p style="font-size:14px;margin:10px 0 0">Xanh: khách thật được phục vụ. Vàng: khách thật bị từ chối. Đỏ: bot lọt qua. Xám: bot bị chặn.</p>`
-    + say(s.algo === 'none' ? L(['Con bot chiếm hết quán.','Không có giới hạn, bot chiếm gần hết capacity.']) : s.key === 'all' ? L(['Bot tiêu hết phần chung, khách thật bị từ chối oan. Đổi sang đếm riêng.','Bot dùng hết quota chung nên user thật bị 429. Đổi partition key.']) : s.srv > 1 ? L([`Mỗi quầy một sổ riêng, nên bot được gấp ${s.srv} lần phần của nó.`,`Đếm riêng trên ${s.srv} instance: giới hạn thật gấp ${s.srv} lần.`]) : s.algo === 'fix' ? L(['Khách thật ổn, nhưng nhìn cột đỏ: hết lượt, sang phút mới bot lại được trọn sáu mươi lượt nữa.','User thật ổn, nhưng bot dồn được hai lần quota quanh ranh giới cửa sổ.']) : L(['Khách thật không hề biết có bot. Bot chỉ được mười lượt đầu, rồi mỗi giây một lượt.','User thật không bị ảnh hưởng. Bot bị ép về đúng tốc độ nạp sau burst đầu tiên.']));
+    + say(s.algo === 'none' ? L(['Con bot chiếm hết quán.','Không có giới hạn, bot chiếm gần hết capacity.']) : !sum('botNo') && !no ? L(['Bot bấm chậm nên chưa ai chạm giới hạn. Kéo thanh tốc độ của bot lên.','Chưa ai chạm giới hạn. Tăng tốc độ của bot.']) : s.key === 'all' && !no ? L(['Lần này khách thật may mắn chưa bị chặn, nhưng họ vẫn dùng chung phần với bot.','User thật chưa bị 429, nhưng vẫn chung quota với bot.']) : s.key === 'all' ? L(['Bot tiêu hết phần chung, khách thật bị từ chối oan. Đổi sang đếm riêng.','Bot dùng hết quota chung nên user thật bị 429. Đổi partition key.']) : s.srv > 1 ? L([`Mỗi quầy một sổ riêng, nên bot được gấp ${s.srv} lần phần của nó.`,`Đếm riêng trên ${s.srv} instance: giới hạn thật gấp ${s.srv} lần.`]) : s.algo === 'fix' ? L(['Khách thật ổn, nhưng nhìn cột đỏ: hết lượt, sang phút mới bot lại được trọn sáu mươi lượt nữa.','User thật ổn, nhưng bot dồn được hai lần quota quanh ranh giới cửa sổ.']) : L(['Khách thật không hề biết có bot. Bot chỉ được mười lượt đầu, rồi mỗi giây một lượt.','User thật không bị ảnh hưởng. Bot bị ép về đúng tốc độ nạp sau burst đầu tiên.']));
   }
 },
 /* 18. SLO, trace */

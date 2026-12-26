@@ -14,7 +14,7 @@ const CHAPTERS = [
 <p>Khoa ngẩng lên. Đó là một câu hỏi hay, và nó sẽ thành rắc rối của ngày mai.</p>`,
   simTitle: 'Tăng khách từ từ và nhìn đoạn cuối đường cong',
   map: [['Khách bước vào','Request'],['Bác Đạt','Server (hoặc một worker thread)'],['Số bát mỗi phút','Throughput'],['Từ lúc xếp hàng đến lúc có phở','Latency'],['Mua nồi to hơn','Vertical scaling'],['Thuê thêm bếp','Horizontal scaling']],
-  points: ['<b>Latency tăng phi tuyến.</b> Với một server, thời gian trung bình là 1/(μ−λ). Từ 50% lên 90% tải, latency gấp 5 lần. Vì thế nên đặt ngưỡng autoscale quanh 60–70%, không đợi 95%.','<b>Little’s Law: L = λ × W.</b> Số request đang nằm trong hệ thống bằng tốc độ đến nhân thời gian xử lý. Dùng nó để ước lượng connection pool và số instance.','<b>Vertical trước, horizontal sau.</b> Máy to hơn thì đơn giản, không phải sửa code, nhưng có trần và là single point of failure. Scale ngang đòi app phải stateless.'],
+  points: ['<b>Latency tăng phi tuyến.</b> Với một server, thời gian trung bình là 1/(μ−λ). Từ 50% lên 90% tải, latency gấp 5 lần. Vì thế nên đặt ngưỡng autoscale quanh 60–70%, không đợi 95%.','<b>Little’s Law: L = λ × W.</b> Số request đang nằm trong hệ thống bằng tốc độ đến nhân thời gian mỗi request ở trong đó, tính cả lúc chờ. Dùng nó để ước lượng connection pool và số instance.','<b>Vertical trước, horizontal sau.</b> Máy to hơn thì đơn giản, không phải sửa code, nhưng có trần và là single point of failure. Scale ngang đòi app phải stateless.'],
   file: 'CapacityEstimate.cs',
   code: `// Back-of-the-envelope: 10M request/ngày, giờ cao điểm gấp 3 trung bình
 double peakRps    = 10_000_000 / 86_400.0 * 3;   // ≈ 347 rps

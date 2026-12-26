@@ -151,17 +151,17 @@ const SIMS = [
     {k:'cut', t:'tog', v:false, l:['Đường ra quầy ngoài bị ngập','Network partition tới Replica 2']},
     {k:'w', t:'btn', l:['Sửa giá, tăng 5 nghìn','Ghi: price += 5'], go(s) {
       if (s.pend) return SIMS[5].add(s, L(['Đang chép dở, chờ chút.','Write trước còn đang chờ commit.']));
-      const v = s.v[0] + 5; s.want = v;
+      const v = s.v[0] + 5; // want: giá mới nhất đã commit
       if (s.mode === 's') { if (s.cut) { s.want = s.v[0]; return SIMS[5].add(s, L(['Không cho sửa: không chép được ra quầy ngoài.','Write bị từ chối: Replica 2 không ACK (chọn C).']), 1); } s.pend = {v, at: s.t + s.lag}; return SIMS[5].add(s, L(['Đang chép sang hai cuốn…','Chờ ACK từ mọi replica…'])); }
-      s.v[0] = v; s.job.push({i:1, v, at: s.t + Math.max(.5, s.lag / 2)}, {i:2, v, at: s.t + s.lag}); SIMS[5].add(s, L([`Sửa xong sổ gốc: ${v} nghìn.`,`Commit ở leader: ${v}.`])); }},
+      s.v[0] = s.want = v; s.job.push({i:1, v, at: s.t + Math.max(.5, s.lag / 2)}, {i:2, v, at: s.t + s.lag}); SIMS[5].add(s, L([`Sửa xong sổ gốc: ${v} nghìn.`,`Commit ở leader: ${v}.`])); }},
     {k:'r', t:'btn', alt:1, l:['Hỏi giá','Đọc giá'], go(s) {
       const main = s.read === 'y' && s.v[2] < s.want, i = main ? 0 : 2, v = s.v[i], bad = v < s.want;
-      SIMS[5].add(s, `${L(main ? ['Sổ gốc','Leader'] : ['Quầy ngoài','Replica 2'])}: ${v} ${L(['nghìn','' ])}${bad ? L([', giá cũ!',', stale read']) : L([', đúng.',', đúng.'])}`, bad); }}],
+      SIMS[5].add(s, `${L(main ? ['Sổ gốc','Leader'] : ['Quầy ngoài','Replica 2'])}: ${v} ${L(['nghìn','' ])}${bad ? L([', giá cũ!',', stale read']) : s.pend ? L([', đúng, vì giá mới chưa sửa xong.',', đúng, write mới chưa commit.']) : L([', đúng.',', đúng.'])}`, bad); }}],
   add(s, t, bad) { s.log.unshift([t, bad]); s.log.length = Math.min(4, s.log.length); },
   init(s) { if (!s.v) Object.assign(s, {v:[45, 45, 40], want:45, t:0, job:[{i:2, v:45, at:4}], log:[[L(['Sửa xong sổ gốc: 45 nghìn. Hỏi giá thử ngay đi.','Commit ở leader: 45. Đọc thử ngay đi.']), 0]], pend:null}); },
   tick(s) {
     s.t += .125;
-    if (s.pend) { if (s.cut) { s.pend = null; s.want = s.v[0]; this.add(s, L(['Đường ngập giữa chừng, hủy lần sửa.','Mất ACK, rollback.']), 1); } else if (s.t >= s.pend.at) { s.v = [s.pend.v, s.pend.v, s.pend.v]; s.job = []; this.add(s, L(['Cả ba cuốn đã khớp, sửa xong.','Đủ ACK, commit.'])); s.pend = null; } }
+    if (s.pend) { if (s.cut) { s.pend = null; s.want = s.v[0]; this.add(s, L(['Đường ngập giữa chừng, hủy lần sửa.','Mất ACK, rollback.']), 1); } else if (s.t >= s.pend.at) { s.v = [s.pend.v, s.pend.v, s.pend.v]; s.want = s.pend.v; s.job = []; this.add(s, L(['Cả ba cuốn đã khớp, sửa xong.','Đủ ACK, commit.'])); s.pend = null; } }
     s.job = s.job.filter(j => { if (j.i === 2 && s.cut) { j.at = Math.max(j.at, s.t + s.lag); return true; } if (s.t < j.at) return true; s.v[j.i] = Math.max(s.v[j.i], j.v); return false; });
   },
   view(s) {
@@ -226,7 +226,7 @@ const SIMS = [
     + `<div class="seats" role="img" aria-label="20 thread, ${stuck} đang gọi downstream">${s.seats.map(x => `<i class="${x ? x.k === 'p' ? 'b' : 'a' : ''}"></i>`).join('')}</div>`
     + `<p style="font-size:14px;margin:0 0 14px">${L(['Mỗi ô là một nhân viên. Đỏ: đang gọi lò. Xanh: làm cơm rang. Xám: rảnh.','Mỗi ô là một thread. Đỏ: gọi downstream. Xanh: request khác. Xám: idle.'])}</p>`
     + (s.cb ? `<div class="st">${S.map(([k, l]) => `<div class="pot ${s.st === k ? k === 'closed' ? 'on' : 'slow' : ''}"><strong>${L(l)}</strong></div>`).join('')}</div>` : '')
-    + say(!s.down ? L(['Lò nhấc máy ngay, nhân viên rảnh tay liên tục.','Downstream khỏe, thread được trả về ngay.']) : s.cb ? L(['Lò vẫn hỏng, nhưng quán không chờ nữa. Cơm rang bán bình thường.','Downstream vẫn treo nhưng ta fail fast. Mỗi lần half-open chỉ một thread bị giữ.']) : 3 * s.to >= 17 ? L([`Mỗi giây thêm 3 người cầm máy chờ ${s.to} giây. Hai mươi người không đủ.`,`3 rps × ${s.to} giây = ${3 * s.to} thread bị giữ, trong khi pool chỉ có 20.`]) : L(['Cúp máy sớm nên vẫn còn người làm cơm rang, nhưng ai gọi phở cũng phải chờ vô ích.',`3 rps × ${s.to} giây = ${3 * s.to} thread. Pool còn chỗ, nhưng mỗi request vẫn tốn trọn timeout.`]));
+    + say(!s.down ? L(['Lò nhấc máy ngay, nhân viên rảnh tay liên tục.','Downstream khỏe, thread được trả về ngay.']) : s.cb && p < 95 ? (s.st === 'closed' ? L(['Biển chưa treo: phải gọi hỏng đủ năm lần đã. Chờ càng lâu mới cúp máy thì treo càng muộn.','Breaker còn closed, cần đủ 5 lỗi liên tiếp. Timeout càng dài thì mở càng muộn.']) : L(['Biển đã treo, người cầm máy đang rảnh dần. Đợi thêm vài giây.','Breaker đã mở, các thread bị giữ đang được trả về. Đợi thêm vài giây.'])) : s.cb ? L(['Lò vẫn hỏng, nhưng quán không chờ nữa. Cơm rang bán bình thường.','Downstream vẫn treo nhưng ta fail fast. Mỗi lần half-open chỉ một thread bị giữ.']) : 3 * s.to >= 17 ? L([`Mỗi giây thêm 3 người cầm máy chờ ${s.to} giây. Hai mươi người không đủ.`,`3 rps × ${s.to} giây = ${3 * s.to} thread bị giữ, trong khi pool chỉ có 20.`]) : L(['Cúp máy sớm nên vẫn còn người làm cơm rang, nhưng ai gọi phở cũng phải chờ vô ích.',`3 rps × ${s.to} giây = ${3 * s.to} thread. Pool còn chỗ, nhưng mỗi request vẫn tốn trọn timeout.`]));
   }
 },
 /* 9. Row vs column */

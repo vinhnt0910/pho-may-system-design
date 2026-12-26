@@ -117,14 +117,14 @@ def upsert_live(batch, batch_id):
 (per_window.writeStream
     .outputMode("update")
     .trigger(processingTime="1 minute")
-    .option("checkpointLocation", "s3://pho-may/checkpoints/live")
+    .option("checkpointLocation", "s3a://pho-may/checkpoints/live")
     .foreachBatch(upsert_live)
     .start())
 
 # Số chốt cho chị Thu: mỗi cửa sổ phát ra đúng một lần, khi watermark đã đi qua
 (per_window.writeStream
     .outputMode("append")
-    .option("checkpointLocation", "s3://pho-may/checkpoints/final")
+    .option("checkpointLocation", "s3a://pho-may/checkpoints/final")
     .toTable("mart.deliveries_final"))
 
 spark.streams.awaitAnyTermination()`
@@ -193,7 +193,7 @@ print(con.execute("EXPLAIN ANALYZE " + query).fetchone()[1])`
 <p>“Cân réo bừa còn tệ hơn không có cân,” Khoa nhận xét. Vy gật đầu, sửa một dòng: <i>so thứ Bảy với thứ Bảy.</i></p>`,
   simTitle: 'Chỉnh cái cân để bắt lỗi mà không réo bừa',
   map: [['Nghìn đồng thành đồng','Semantic change, schema không đổi'],['Cái cân ở cửa','Data quality check (dbt test, Great Expectations)'],['Để riêng ngoài sân','Quarantine / circuit breaker cho data'],['Cân réo bừa','False positive, alert fatigue'],['So thứ Bảy với thứ Bảy','Baseline theo mùa vụ'],['Hai đội thỏa thuận trước','Data contract']],
-  points: ['<b>Kiểm bốn thứ trước tiên:</b> freshness (dữ liệu có đến không), volume (số dòng), null và unique ở khóa, phân phối của cột quan trọng.','<b>Chặn hay chỉ cảnh báo?</b> Chặn với lỗi chắc chắn như khóa trùng hoặc số âm. Cảnh báo với lỗi thống kê. Dữ liệu cũ một ngày thường tốt hơn dữ liệu sai.','<b>Data contract</b> đẩy việc kiểm tra về phía người tạo dữ liệu: schema, đơn vị, ý nghĩa nằm trong repo của họ, và CI fail khi đổi mà chưa thống nhất.','<b>Đặt đơn vị vào tên cột:</b> amount_vnd, weight_gram. Cách phòng lỗi rẻ nhất chương này.'],
+  points: ['<b>Kiểm bốn thứ trước tiên:</b> freshness (dữ liệu có đến không), volume (số dòng), null và unique ở khóa, phân phối của cột quan trọng.','<b>Chặn hay chỉ cảnh báo?</b> Chặn với lỗi chắc chắn như khóa trùng, số âm, hoặc lệch gấp đôi. Lệch vừa phải thì chỉ cảnh báo, vì có thể là ngày đông khách thật. Dữ liệu cũ một ngày thường tốt hơn dữ liệu sai.','<b>Data contract</b> đẩy việc kiểm tra về phía người tạo dữ liệu: schema, đơn vị, ý nghĩa nằm trong repo của họ, và CI fail khi đổi mà chưa thống nhất.','<b>Đặt đơn vị vào tên cột:</b> amount_vnd, weight_gram. Cách phòng lỗi rẻ nhất chương này.'],
   file: 'quality_gate.py',
   code: `from datetime import date, timedelta
 from statistics import median
@@ -204,7 +204,8 @@ class QualityError(Exception):
 
 
 def check_revenue(history: dict[date, float], day: date, value: float,
-                  tolerance: float = 0.35) -> None:
+                  warn: float = 1.35, block: float = 1.8) -> str | None:
+    """Trả về lời cảnh báo nếu lệch vừa, raise QualityError nếu phải chặn."""
     # Luật cứng: luôn sai, bất kể lịch sử
     if value <= 0:
         raise QualityError(f"{day}: doanh thu {value} không hợp lệ")
@@ -213,12 +214,14 @@ def check_revenue(history: dict[date, float], day: date, value: float,
     same_weekday = [history[d] for w in range(1, 5)
                     if (d := day - timedelta(weeks=w)) in history]
     if len(same_weekday) < 2:
-        return                                  # chưa đủ lịch sử để kết luận
+        return None                             # chưa đủ lịch sử để kết luận
 
     base = median(same_weekday)                 # median ít bị một ngày bất thường kéo lệch
-    drift = value / base - 1
-    if abs(drift) > tolerance:
-        raise QualityError(f"{day}: lệch {drift:+.0%} so với mức thường {base:,.0f}")
+    ratio = max(value / base, base / value)     # gấp đôi và còn một nửa đều ra 2
+    message = f"{day}: {value:,.0f}, lệch {ratio:.1f} lần so với mức thường {base:,.0f}"
+    if ratio >= block:                          # trùng dữ liệu, mất nửa số đơn, sai đơn vị
+        raise QualityError(message)
+    return message if ratio >= warn else None   # nơi gọi gửi vào kênh chat, vẫn publish
 
 
 # Write-audit-publish: ghi staging → check_revenue(...) → đạt thì mới swap sang mart`
